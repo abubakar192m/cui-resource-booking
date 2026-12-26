@@ -47,7 +47,7 @@ async function main() {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((err) => {
-    logger.error('Failed to start server', err);
+    logger.error({ err }, 'failed to start server');
     process.exit(1);
   });
 }

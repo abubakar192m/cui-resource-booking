@@ -43,6 +43,6 @@ export function errorHandler(err, req, res, _next) {
   if (err.type === 'entity.too.large')
     return send(res, 413, 'PAYLOAD_TOO_LARGE', 'Request body too large');
 
-  logger.error(`${req.method} ${req.originalUrl}`, err);
+  logger.error({ err, method: req.method, path: req.originalUrl }, 'unhandled error');
   return send(res, 500, 'INTERNAL_ERROR', 'Something went wrong');
 }

@@ -4,13 +4,13 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
-import morgan from 'morgan';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yaml';
 import { env } from './config/env.js';
 import { prisma } from './config/prisma.js';
 import { isRedisReady, redis } from './config/redis.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { requestLogger } from './middleware/requestLogger.js';
 import { activityRouter } from './modules/activity/activity.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes.js';
@@ -49,9 +49,7 @@ export function createApp() {
   );
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
-  if (!env.isTest) {
-    app.use(morgan(env.isProd ? 'combined' : 'dev', { skip: (req) => req.path === '/api/health' }));
-  }
+  app.use(requestLogger);
 
   app.get(
     '/api/health',

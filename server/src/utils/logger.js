@@ -1,14 +1,27 @@
-const silent = process.env.NODE_ENV === 'test';
+import pino from 'pino';
 
-const write = (level, args) => {
-  if (silent && level !== 'error') return;
-  const stamp = new Date().toISOString();
-  const fn = level === 'error' ? console.error : level === 'warn' ? console.warn : console.log;
-  fn(`[${stamp}] ${level.toUpperCase()}`, ...args);
-};
+const nodeEnv = process.env.NODE_ENV || 'development';
 
-export const logger = {
-  info: (...args) => write('info', args),
-  warn: (...args) => write('warn', args),
-  error: (...args) => write('error', args),
-};
+// JSON lines to stdout in every environment. For readable dev output, pipe through
+// pino-pretty (`npm run dev:pretty`); it is never loaded as a transport in production.
+export const logger = pino({
+  level: process.env.LOG_LEVEL || (nodeEnv === 'test' ? 'silent' : 'info'),
+  base: { service: 'api' },
+  timestamp: pino.stdTimeFunctions.isoTime,
+  redact: {
+    paths: [
+      'password',
+      '*.password',
+      'accessToken',
+      '*.accessToken',
+      'refreshToken',
+      '*.refreshToken',
+      'token',
+      '*.token',
+      'req.headers.authorization',
+      'req.headers.cookie',
+      'res.headers["set-cookie"]',
+    ],
+    censor: '[REDACTED]',
+  },
+});
