@@ -22,6 +22,14 @@ function secret(name, devFallback) {
   return process.env[name] || devFallback;
 }
 
+// TRUST_PROXY=1 on Render (one proxy hop in front of the app); 'loopback' locally.
+function parseTrustProxy(value) {
+  if (!value) return 'loopback';
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return /^\d+$/.test(value) ? Number(value) : value;
+}
+
 const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
 
 export const env = {
@@ -41,6 +49,6 @@ export const env = {
   refreshTokenTtlDays: Number(process.env.REFRESH_TOKEN_TTL_DAYS || 7),
   allowedEmailDomain: (process.env.ALLOWED_EMAIL_DOMAIN || '').trim().toLowerCase(),
   authRateLimit: isTest ? 10_000 : Number(process.env.AUTH_RATE_LIMIT || 20),
-  trustProxy: process.env.TRUST_PROXY || 'loopback',
+  trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   instanceId: process.env.INSTANCE_ID || `api-${process.env.PORT || 4000}`,
 };

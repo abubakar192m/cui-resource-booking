@@ -9,15 +9,19 @@ const daysFromNow = (n) => {
   return d;
 };
 
-export const DEMO_PASSWORD = 'Password123!';
+// Development and exam seed only. Every demo account uses it.
+export const DEMO_PASSWORD = 'pass1234';
 
+// student1 and staff1 are the accounts the final exam names.
 const USERS = [
-  { name: 'Ayesha Admin', email: 'admin@cui.edu.pk', role: 'ADMIN' },
-  { name: 'Bilal Staff', email: 'staff@cui.edu.pk', role: 'STAFF' },
-  { name: 'Sana Staff', email: 'staff2@cui.edu.pk', role: 'STAFF' },
-  { name: 'Ali Student', email: 'student@cui.edu.pk', role: 'STUDENT' },
-  { name: 'Fatima Student', email: 'student2@cui.edu.pk', role: 'STUDENT' },
-  { name: 'Hamza Student', email: 'student3@cui.edu.pk', role: 'STUDENT' },
+  { name: 'Usman Tariq', username: 'student1', email: 'student1@cui.edu.pk', role: 'STUDENT' },
+  { name: 'Nadia Hussain', username: 'staff1', email: 'staff1@cui.edu.pk', role: 'STAFF' },
+  { name: 'Ayesha Admin', username: 'admin', email: 'admin@cui.edu.pk', role: 'ADMIN' },
+  { name: 'Bilal Staff', username: 'staff', email: 'staff@cui.edu.pk', role: 'STAFF' },
+  { name: 'Sana Staff', username: 'staff2', email: 'staff2@cui.edu.pk', role: 'STAFF' },
+  { name: 'Ali Student', username: 'student', email: 'student@cui.edu.pk', role: 'STUDENT' },
+  { name: 'Fatima Student', username: 'student2', email: 'student2@cui.edu.pk', role: 'STUDENT' },
+  { name: 'Hamza Student', username: 'student3', email: 'student3@cui.edu.pk', role: 'STUDENT' },
 ];
 
 const EQUIPMENT = [
@@ -107,6 +111,19 @@ const EQUIPMENT = [
     'Physics Lab',
     '160×120 thermal imaging camera, −20 °C to 400 °C.',
   ],
+  ['Spectrum Analyzer', 'Measurement', 2, 'Electronics Lab', '9 kHz – 3 GHz RF spectrum analyzer.'],
+  ['LCR Meter', 'Measurement', 4, 'Electronics Lab', 'Handheld LCR meter, 100 Hz – 100 kHz test frequency.'],
+  ['Vernier Caliper Set', 'Measurement', 20, 'Physics Lab', '150 mm digital caliper with case.'],
+  ['Laser Distance Meter', 'Measurement', 6, 'Physics Lab', 'Laser rangefinder up to 60 m, ±2 mm.'],
+  ['Hot Air Rework Station', 'Electronics', 3, 'Electronics Lab', 'SMD rework station, 100–480 °C.'],
+  ['Breadboard Kit', 'Electronics', 30, 'Embedded Lab', '830-point breadboard with jumper wire set.'],
+  ['Micro:bit Starter Kit', 'Robotics', 15, 'Embedded Lab', 'BBC micro:bit v2 with battery pack and sensors.'],
+  ['Ultrasonic Sensor Pack', 'Robotics', 25, 'Robotics Lab', 'Pack of HC-SR04 ultrasonic distance sensors.'],
+  ['Quadcopter Drone Kit', 'Robotics', 1, 'Robotics Lab', 'Programmable quadcopter with flight controller and spare props.'],
+  ['Laptop (Core i7)', 'Computing', 8, 'IT Store', '16 GB RAM laptop with development tools installed.'],
+  ['VR Headset', 'Computing', 2, 'Fab Lab', 'Standalone VR headset with two controllers.'],
+  ['Analytical Balance', 'Chemistry', 3, 'Chemistry Lab', '0.1 mg readability analytical balance with draft shield.'],
+  ['Hot Plate Stirrer', 'Chemistry', 5, 'Chemistry Lab', 'Magnetic hot plate stirrer up to 340 °C.'],
 ];
 
 // [studentEmail, equipmentName, quantity, status, startOffsetDays, lengthDays, purpose]
@@ -131,7 +148,48 @@ const ACTION = {
   CANCELLED: 'LOAN_CANCELLED',
 };
 
-export async function seed() {
+// Production never wipes: it only inserts users and items that are missing (safe to rerun).
+async function insertMissing(passwordHash) {
+  let users = 0;
+  let items = 0;
+  for (const u of USERS) {
+    const r = await User.updateOne(
+      { username: u.username },
+      { $setOnInsert: { ...u, passwordHash } },
+      { upsert: true },
+    );
+    users += r.upsertedCount;
+  }
+  for (const [name, category, total, location, description] of EQUIPMENT) {
+    const r = await Equipment.updateOne(
+      { name },
+      {
+        $setOnInsert: {
+          name,
+          category,
+          location,
+          description,
+          totalQuantity: total,
+          availableQuantity: total,
+          isActive: true,
+        },
+      },
+      { upsert: true },
+    );
+    items += r.upsertedCount;
+  }
+  return { users, items };
+}
+
+// mode 'reset' (development and tests): wipe and reseed, so every run ends in the same state.
+// mode 'insert-missing' (production): add what is missing, delete nothing.
+export async function seed({ mode = 'reset' } = {}) {
+  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+  if (mode === 'insert-missing') return insertMissing(passwordHash);
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Refusing to wipe data with NODE_ENV=production (use insert-missing mode)');
+  }
+
   await Promise.all([
     ActivityLog.deleteMany({}),
     Loan.deleteMany({}),
@@ -140,7 +198,6 @@ export async function seed() {
     User.deleteMany({}),
   ]);
 
-  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
   const users = {};
   for (const u of USERS) {
     users[u.email] = (await User.create({ ...u, passwordHash })).toObject();
@@ -220,11 +277,18 @@ async function main() {
   const { closeRedis, redis, waitForRedis } = await import('./config/redis.js');
   try {
     await connectDb();
-    const { users, equipment } = await seed();
+    if (process.env.NODE_ENV === 'production') {
+      const added = await seed({ mode: 'insert-missing' });
+      console.log(
+        `Production seed (nothing deleted): added ${added.users} users and ${added.items} items.`,
+      );
+    } else {
+      const { users, equipment } = await seed();
+      console.log(
+        `Seeded ${Object.keys(users).length} users, ${Object.keys(equipment).length} equipment items, ${LOANS.length} loans.`,
+      );
+    }
     if (await waitForRedis()) await clearEquipmentCache(redis);
-    console.log(
-      `Seeded ${Object.keys(users).length} users, ${Object.keys(equipment).length} equipment items, ${LOANS.length} loans.`,
-    );
     console.log(`Demo password for every account: ${DEMO_PASSWORD}`);
   } finally {
     await disconnectDb();

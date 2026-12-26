@@ -49,14 +49,14 @@ describe('equipment', () => {
     const res = await request(app).get('/api/equipment?pageSize=5').set(bearer(student));
     expect(res.status).toBe(200);
     expect(res.body.data).toHaveLength(5);
-    expect(res.body.meta).toMatchObject({ page: 1, pageSize: 5, total: 15 });
+    expect(res.body.meta).toMatchObject({ page: 1, pageSize: 5, total: 28 });
   });
 
   it('filters by category, search and availability', async () => {
     const byCategory = await request(app)
       .get('/api/equipment?category=robotics')
       .set(bearer(student));
-    expect(byCategory.body.data.map((e) => e.category)).toEqual(['Robotics', 'Robotics']);
+    expect(byCategory.body.data.map((e) => e.category)).toEqual(Array(5).fill('Robotics'));
 
     const bySearch = await request(app).get('/api/equipment?search=SCOPE').set(bearer(student));
     expect(bySearch.body.data.map((e) => e.name).sort()).toEqual([

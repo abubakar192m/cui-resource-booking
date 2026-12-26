@@ -25,7 +25,7 @@ describe('auth', () => {
   it('rejects a duplicate email with 409 EMAIL_TAKEN', async () => {
     const res = await request(app)
       .post('/api/auth/register')
-      .send({ name: 'Again', email: 'sneaky@cui.edu.pk', password: 'Password123!' });
+      .send({ name: 'Again', email: 'sneaky@cui.edu.pk', password: 'pass1234' });
     expect(res.status).toBe(409);
     expect(res.body.code).toBe('EMAIL_TAKEN');
   });
@@ -41,7 +41,7 @@ describe('auth', () => {
   it('login returns an access token and sets an HttpOnly refresh cookie', async () => {
     const res = await request(app)
       .post('/api/auth/login')
-      .send({ email: 'student@cui.edu.pk', password: 'Password123!' });
+      .send({ email: 'student@cui.edu.pk', password: 'pass1234' });
     expect(res.status).toBe(200);
     expect(res.body.data.accessToken).toBeTruthy();
     expect(res.body.data.user).toMatchObject({ email: 'student@cui.edu.pk', role: 'student' });
@@ -61,7 +61,7 @@ describe('auth', () => {
   it('refresh rotates the token; the old one stops working', async () => {
     const login = await request(app)
       .post('/api/auth/login')
-      .send({ email: 'staff@cui.edu.pk', password: 'Password123!' });
+      .send({ email: 'staff@cui.edu.pk', password: 'pass1234' });
     const first = refreshCookie(login);
 
     const refreshed = await request(app).post('/api/auth/refresh').set('Cookie', first);

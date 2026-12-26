@@ -60,10 +60,11 @@ export async function register({ name, email, password }) {
   return issueTokens(user);
 }
 
-export async function login({ email, password }) {
-  const user = await User.findOne({ email }).lean();
+export async function login({ username, email, password }) {
+  const identifier = username ?? email;
+  const user = await User.findOne({ $or: [{ username: identifier }, { email: identifier }] }).lean();
   const valid = user && (await bcrypt.compare(password, user.passwordHash));
-  if (!valid) throw ApiError.unauthorized('Invalid email or password', 'INVALID_CREDENTIALS');
+  if (!valid) throw ApiError.unauthorized('Invalid username or password', 'INVALID_CREDENTIALS');
   return issueTokens(user);
 }
 
