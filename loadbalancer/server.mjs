@@ -3,7 +3,6 @@ import { fork } from 'node:child_process';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import httpProxy from 'http-proxy';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argIndex = process.argv.indexOf('--instances');
@@ -102,17 +101,73 @@ function choose(req, exclude) {
   return roundRobin(exclude);
 }
 
-const proxy = httpProxy.createProxyServer({ xfwd: true, proxyTimeout: 30_000 });
+const PROXY_TIMEOUT_MS = 30_000;
 
-proxy.on('proxyRes', (proxyRes, req) => {
+function upstreamOptions(req, target) {
+  const url = new URL(target);
+  const prior = req.headers['x-forwarded-for'];
+  const client = req.socket.remoteAddress;
+  return {
+    host: url.hostname,
+    port: url.port,
+    method: req.method,
+    path: req.url,
+    headers: {
+      ...req.headers,
+      'x-forwarded-for': prior ? `${prior}, ${client}` : client,
+      'x-forwarded-host': req.headers.host ?? '',
+      'x-forwarded-proto': 'http',
+    },
+  };
+}
+
+function decorateResponse(headers, req) {
   const backend = req.lbBackend;
-  proxyRes.headers['x-upstream'] = backend.id;
+  headers['x-upstream'] = backend.id;
   if (req.url.startsWith('/socket.io') && readCookie(req, STICKY_COOKIE) !== backend.id) {
     const sticky = `${STICKY_COOKIE}=${backend.id}; Path=/socket.io; HttpOnly; SameSite=Lax`;
-    const existing = proxyRes.headers['set-cookie'] ?? [];
-    proxyRes.headers['set-cookie'] = [...[].concat(existing), sticky];
+    headers['set-cookie'] = [...[].concat(headers['set-cookie'] ?? []), sticky];
   }
-});
+  return headers;
+}
+
+// Plain HTTP: stream the request to the backend and its response back to the client.
+function proxyWeb(req, res, target, onError) {
+  const upstream = http.request(upstreamOptions(req, target), (upRes) => {
+    res.writeHead(upRes.statusCode, decorateResponse({ ...upRes.headers }, req));
+    upRes.pipe(res);
+  });
+  upstream.setTimeout(PROXY_TIMEOUT_MS, () =>
+    upstream.destroy(Object.assign(new Error('upstream timeout'), { code: 'ETIMEDOUT' })),
+  );
+  upstream.on('error', onError);
+  // A retried GET has already been read, so there is nothing left to pipe.
+  if (req.readableEnded) upstream.end();
+  else req.pipe(upstream);
+}
+
+// WebSocket: replay the upgrade request, then join the two sockets.
+function proxyUpgrade(req, socket, head, target) {
+  const upstream = http.request(upstreamOptions(req, target));
+  const fail = () => socket.destroy();
+  upstream.on('error', fail);
+  upstream.on('response', (upRes) => {
+    socket.end(`HTTP/1.1 ${upRes.statusCode} ${upRes.statusMessage}\r\n\r\n`);
+  });
+  upstream.on('upgrade', (upRes, upSocket, upHead) => {
+    const lines = [`HTTP/1.1 101 Switching Protocols`];
+    for (let i = 0; i < upRes.rawHeaders.length; i += 2) {
+      lines.push(`${upRes.rawHeaders[i]}: ${upRes.rawHeaders[i + 1]}`);
+    }
+    socket.write(`${lines.join('\r\n')}\r\n\r\n`);
+    if (upHead?.length) socket.write(upHead);
+    if (head?.length) upSocket.write(head);
+    upSocket.on('error', fail);
+    socket.on('error', () => upSocket.destroy());
+    upSocket.pipe(socket).pipe(upSocket);
+  });
+  upstream.end();
+}
 
 const sendJson = (res, status, body) => {
   if (res.headersSent) return res.end();
@@ -131,7 +186,7 @@ function forward(req, res, exclude) {
   }
   req.lbBackend = backend;
   backend.requests += 1;
-  proxy.web(req, res, { target: backend.target }, (err) => {
+  proxyWeb(req, res, backend.target, (err) => {
     backend.failures += 1;
     if (['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH'].includes(err.code)) backend.healthy = false;
     // Bodies of POST/PUT/PATCH are already consumed, so only idempotent reads are retried.
@@ -170,7 +225,7 @@ server.on('upgrade', (req, socket, head) => {
   if (!backend) return socket.destroy();
   req.lbBackend = backend;
   backend.requests += 1;
-  proxy.ws(req, socket, head, { target: backend.target }, () => socket.destroy());
+  proxyUpgrade(req, socket, head, backend.target);
 });
 
 if (!external) backends.forEach((b) => spawnInstance(b));
