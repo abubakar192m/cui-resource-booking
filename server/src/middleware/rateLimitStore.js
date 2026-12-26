@@ -21,7 +21,10 @@ export class RedisRateLimitStore {
   async increment(key) {
     if (!isRedisReady()) return this.fallback.increment(key);
     try {
-      const [hits, ttl] = await redis.eval(INCREMENT_SCRIPT, 1, this.prefix + key, this.windowMs);
+      const [hits, ttl] = await redis.eval(INCREMENT_SCRIPT, {
+        keys: [this.prefix + key],
+        arguments: [String(this.windowMs)],
+      });
       return { totalHits: hits, resetTime: new Date(Date.now() + Math.max(ttl, 0)) };
     } catch {
       return this.fallback.increment(key);

@@ -31,36 +31,35 @@ export const getJson = (key) =>
   }, null);
 
 export const setJson = (key, value, ttlSeconds) =>
-  safe(() => redis.set(key, JSON.stringify(value), 'EX', ttlSeconds), null);
+  safe(() => redis.set(key, JSON.stringify(value), { EX: ttlSeconds }), null);
 
 export const invalidateCatalogue = (equipmentId) =>
   safe(async () => {
     let cursor = '0';
     do {
-      const [next, keys] = await redis.scan(cursor, 'MATCH', `${KEYS.listPrefix}*`, 'COUNT', 200);
-      cursor = next;
-      if (keys.length) await redis.del(...keys);
+      const reply = await redis.scan(cursor, { MATCH: `${KEYS.listPrefix}*`, COUNT: 200 });
+      cursor = reply.cursor;
+      if (reply.keys.length) await redis.del(reply.keys);
     } while (cursor !== '0');
     const extra = [KEYS.categories];
     if (equipmentId) extra.push(KEYS.detail(equipmentId));
-    await redis.del(...extra);
+    await redis.del(extra);
   }, null);
 
 export const getStock = (ids) =>
   safe(
     async () => {
       if (!ids.length) return new Map();
-      const values = await redis.hmget(KEYS.stock, ...ids);
+      const values = await redis.hmGet(KEYS.stock, ids);
       return new Map(ids.map((id, i) => [id, values[i] === null ? null : Number(values[i])]));
     },
     new Map(ids.map((id) => [id, null])),
   );
 
-// HMSET rather than multi-field HSET, which needs Redis >= 4.
 export const setStock = (entries) =>
   safe(() => {
     const flat = Object.fromEntries(entries.map(([id, qty]) => [id, String(qty)]));
-    return Object.keys(flat).length ? redis.hmset(KEYS.stock, flat) : null;
+    return Object.keys(flat).length ? redis.hSet(KEYS.stock, flat) : null;
   }, null);
 
 // Only adjust ids already in the hash (deltas don't race); missing ones are reloaded on read.
@@ -71,6 +70,10 @@ end
 return false`;
 
 export const adjustStock = (equipmentId, delta) =>
-  safe(() => redis.eval(ADJUST_SCRIPT, 1, KEYS.stock, equipmentId, delta), null);
+  safe(
+    () =>
+      redis.eval(ADJUST_SCRIPT, { keys: [KEYS.stock], arguments: [equipmentId, String(delta)] }),
+    null,
+  );
 
-export const removeStock = (equipmentId) => safe(() => redis.hdel(KEYS.stock, equipmentId), null);
+export const removeStock = (equipmentId) => safe(() => redis.hDel(KEYS.stock, equipmentId), null);

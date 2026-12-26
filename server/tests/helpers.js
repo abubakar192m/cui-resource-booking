@@ -2,7 +2,7 @@ import request from 'supertest';
 import { DEMO_PASSWORD, seed } from '../prisma/seed.js';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/config/prisma.js';
-import { redis, waitForRedis } from '../src/config/redis.js';
+import { closeRedis, redis, waitForRedis } from '../src/config/redis.js';
 
 export const app = createApp();
 export { prisma, redis };
@@ -17,13 +17,13 @@ export const EMAILS = {
 
 export async function resetDatabase() {
   if (!(await waitForRedis(5000))) throw new Error('Redis must be running for the test suite');
-  await redis.flushdb();
+  await redis.flushDb();
   return seed(prisma);
 }
 
 export async function teardown() {
   await prisma.$disconnect();
-  redis.disconnect();
+  closeRedis();
 }
 
 export async function loginAs(role, target = app) {

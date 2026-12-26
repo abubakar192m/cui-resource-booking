@@ -213,15 +213,15 @@ export async function seed(prisma) {
 export async function clearEquipmentCache(redis) {
   let cursor = '0';
   do {
-    const [next, keys] = await redis.scan(cursor, 'MATCH', 'equipment:*', 'COUNT', 200);
-    cursor = next;
-    if (keys.length) await redis.del(...keys);
+    const reply = await redis.scan(cursor, { MATCH: 'equipment:*', COUNT: 200 });
+    cursor = reply.cursor;
+    if (reply.keys.length) await redis.del(reply.keys);
   } while (cursor !== '0');
 }
 
 async function main() {
   const { prisma } = await import('../src/config/prisma.js');
-  const { redis, waitForRedis } = await import('../src/config/redis.js');
+  const { closeRedis, redis, waitForRedis } = await import('../src/config/redis.js');
   try {
     const { users, equipment } = await seed(prisma);
     if (await waitForRedis()) await clearEquipmentCache(redis);
@@ -231,7 +231,7 @@ async function main() {
     console.log(`Demo password for every account: ${DEMO_PASSWORD}`);
   } finally {
     await prisma.$disconnect();
-    redis.disconnect();
+    closeRedis();
   }
 }
 

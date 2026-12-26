@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(path.join(root, 'server', 'package.json'));
 const { io } = require('socket.io-client');
-const Redis = require('ioredis');
+const { createClient } = require('redis');
 
 const LB = process.env.LB_URL || 'http://localhost:4000';
 const PASSWORD = 'Password123!';
@@ -125,10 +125,11 @@ student.socket.disconnect();
 staff.socket.disconnect();
 
 const limit = Number(process.env.AUTH_RATE_LIMIT || 20);
-const redis = new Redis(process.env.REDIS_URL || 'redis://localhost:6379');
+const redis = createClient({ url: process.env.REDIS_URL || 'redis://localhost:6379' });
+await redis.connect();
 const clearLimits = async () => {
   const keys = await redis.keys('ratelimit:auth:*');
-  if (keys.length) await redis.del(...keys);
+  if (keys.length) await redis.del(keys);
 };
 await clearLimits();
 const attempts = [];
@@ -146,7 +147,7 @@ check(
   `${limit} attempts over ${[...spread].join(' + ')}, attempt ${limit + 1} → ${attempts[limit].status}`,
 );
 await clearLimits();
-redis.disconnect();
+redis.destroy();
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nLoad balancer verified ✔');
 process.exit(failures ? 1 : 0);

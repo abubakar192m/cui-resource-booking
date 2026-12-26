@@ -73,7 +73,7 @@ describe('equipment caching (Redis)', () => {
     expect(after.body.data.find((e) => e.id === before.id).availableQuantity).toBe(
       before.availableQuantity - 2,
     );
-    expect(Number(await redis.hget('equipment:stock', before.id))).toBe(
+    expect(Number(await redis.hGet('equipment:stock', before.id))).toBe(
       before.availableQuantity - 2,
     );
   });
