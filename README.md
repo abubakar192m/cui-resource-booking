@@ -8,7 +8,7 @@ Staff publish bookable **lab equipment** (with a quantity). Students request **l
 
 **Stack:** Node.js 20+, Express 5, MongoDB with Mongoose, Redis (node-redis), Socket.IO with the Redis adapter, JWT access tokens with a rotating refresh cookie, bcrypt.js, Joi, Helmet, CORS, express-rate-limit, Pino, OpenAPI 3 with Swagger UI, Jest and Supertest, Docker Compose.
 
-This is the midterm backend. The final-term Next.js frontend will live in `web/`.
+The API serves both the midterm routes (`/api/...`) and the final-exam contract (`/api/v1/...`, see [docs/api-contract.md](docs/api-contract.md)). The final-term Next.js frontend lives in `web/`.
 
 ## Design documents
 
@@ -43,11 +43,11 @@ cd cui-resource-booking
 cp .env.example server/.env   # the defaults work for local development
 docker compose up -d          # MongoDB 8 on :27017 and Redis 7 on :6379
 npm install                   # root and server (npm workspaces)
-npm run db:seed               # demo users, 14 equipment items, 11 loans
+npm run db:seed               # 8 demo users, 27 equipment items, 11 loans (safe to rerun)
 npm run dev                   # API on http://localhost:4000
 ```
 
-API docs: **http://localhost:4000/api/docs**. Health: **http://localhost:4000/api/health**.
+API docs: **http://localhost:4000/api/docs**. Health: **http://localhost:4000/health** (and `/api/health` for the load balancer).
 
 **Port already taken?** If something else already listens on 27017 or 6379, start Compose with other host ports and use the same ports in `server/.env`:
 
@@ -75,7 +75,8 @@ MONGO_PORT=27018 REDIS_PORT=6380 docker compose up -d
 | `ACCESS_TOKEN_TTL` | `15m` | Access token lifetime |
 | `REFRESH_TOKEN_TTL_DAYS` | `7` | Refresh token lifetime |
 | `ALLOWED_EMAIL_DOMAIN` | empty | e.g. `.edu.pk` to restrict registration |
-| `AUTH_RATE_LIMIT` | `20` | Login/register requests per 15 minutes per IP |
+| `AUTH_RATE_LIMIT` | `20` | Login/register requests per 15 minutes per account + IP |
+| `TRUST_PROXY` | `loopback` | Express `trust proxy`: `true`, `false`, a hop count such as `1`, or an address list. Set `1` behind Render/Vercel |
 | `LOG_LEVEL` | `info` | Pino level (`silent` in tests) |
 
 ### Commands
@@ -85,7 +86,7 @@ MONGO_PORT=27018 REDIS_PORT=6380 docker compose up -d
 | `npm run dev` | API with `node --watch` (JSON logs) |
 | `npm run dev:pretty -w server` | Same, with logs piped through `pino-pretty` (dev only) |
 | `npm start` | API without watching |
-| `npm run db:seed` | Wipes and reseeds the dev database, clears the equipment cache |
+| `npm run db:seed` | Wipes and reseeds the dev database (same result every run) and clears the equipment cache. With `NODE_ENV=production` it never wipes: it only inserts missing users and items |
 | `npm test` | Jest + Supertest against the test database and Redis DB 1 (MongoDB and Redis must be running) |
 | `npm run lint` | ESLint |
 | `npm run lb` | **Load-balanced mode:** balancer on :4000 with 2 API instances (:4001, :4002). `LB_INSTANCES=3` for more |
@@ -93,19 +94,34 @@ MONGO_PORT=27018 REDIS_PORT=6380 docker compose up -d
 
 ## Demo accounts
 
-All accounts use the password **`Password123!`** (development seed only).
+All accounts use the password **`pass1234`** (seed data only). Sign in with the username or the email.
 
-| Role | Email |
+| Role | Username (email is `<username>@cui.edu.pk`) |
 |---|---|
-| Admin | `admin@cui.edu.pk` |
-| Staff | `staff@cui.edu.pk`, `staff2@cui.edu.pk` |
-| Student | `student@cui.edu.pk`, `student2@cui.edu.pk`, `student3@cui.edu.pk` |
+| Student | **`student1`**, `student`, `student2`, `student3` |
+| Staff | **`staff1`**, `staff`, `staff2` |
+| Admin | `admin` |
+
+The seed has 27 items. **Thermal Camera** has 0 units left (good for the 409) and **Quadcopter Drone Kit** has exactly 1.
 
 ## Trying the rules by hand
 
-Use Swagger UI at `/api/docs` (Authorize with the `accessToken` from `POST /api/auth/login`) or any HTTP client.
+Use Swagger UI at `/api/docs` (Authorize with the `accessToken` from the login response), the REST Client file [server/requests.http](server/requests.http), or curl. Real output of every case is in [evidence/curl-v1.txt](evidence/curl-v1.txt).
 
-1. **409 rule.** Log in as `student@cui.edu.pk`, pick an item from `GET /api/equipment`, and `POST /api/equipment/{id}/loans` with a `quantity` larger than `availableQuantity`. The answer is `409 { "message": "Not enough units left", "code": "NOT_ENOUGH_UNITS" }`.
+**Exam contract (`/api/v1`):**
+
+```bash
+curl -s -X POST localhost:4000/api/v1/auth/login -H 'Content-Type: application/json' \
+  -d '{"username":"student1","password":"pass1234"}'                 # 200 {accessToken, user}
+curl -s 'localhost:4000/api/v1/resources?q=camera&limit=5'           # 200 {data, meta}
+curl -s -X POST localhost:4000/api/v1/bookings -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"resourceId":"<Thermal Camera id>"}'   # 409 Not enough units left
+curl -si localhost:4000/health -H 'x-correlation-id: exam-28'        # 200, header echoed
+```
+
+**Midterm routes:**
+
+1. **409 rule.** Log in as `student1`, pick an item from `GET /api/equipment`, and `POST /api/equipment/{id}/loans` with a `quantity` larger than `availableQuantity`. The answer is `409 { "message": "Not enough units left", "code": "NOT_ENOUGH_UNITS" }`.
 2. **Ownership.** Log in as `student2@cui.edu.pk` and `GET /api/loans/{id}` for the first student's loan: **404 "Loan not found"**.
 3. **Forward only.** As staff, `PATCH /api/loans/{id}/confirm`, then `/complete`; a later `/cancel` returns **409 `INVALID_TRANSITION`**.
 4. **Caching.** Call `GET /api/equipment` twice: `X-Cache: MISS`, then `HIT`. After a staff `PUT /api/equipment/{id}` the next call is a `MISS` with the new data.
@@ -120,7 +136,7 @@ Use Swagger UI at `/api/docs` (Authorize with the `accessToken` from `POST /api/
 ## Tests
 
 ```text
-server  7 suites · 55 tests   auth, equipment, cache, loans, concurrency, socket, redis-down
+server  8 suites · 89 tests   auth, equipment, cache, loans, concurrency, socket, redis-down, v1 (exam contract)
 ```
 
 The concurrency tests fire parallel requests (`Promise.all`) at real MongoDB. With 5 units left, two requests for 3 each give exactly one 201 and one 409. Ten requests for 1 give exactly five successes. Eight students racing for the last unit give exactly one 201 and seven 409s, and stock never goes negative.

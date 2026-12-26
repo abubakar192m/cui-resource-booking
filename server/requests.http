@@ -1,0 +1,139 @@
+# Final-exam contract (/api/v1), for the VS Code REST Client extension.
+# Run `npm run db:seed` first, then send the requests from top to bottom:
+# later requests reuse tokens and ids from the named ones above them.
+
+@base = http://localhost:4000
+@json = application/json
+
+### Health: 200, and the correlation id comes back in the header
+GET {{base}}/health
+x-correlation-id: exam-28
+
+### Login as the student: 200 {accessToken, user}
+# @name student
+POST {{base}}/api/v1/auth/login
+Content-Type: {{json}}
+
+{ "username": "student1", "password": "pass1234" }
+
+### Login as staff: 200
+# @name staff
+POST {{base}}/api/v1/auth/login
+Content-Type: {{json}}
+
+{ "username": "staff1", "password": "pass1234" }
+
+### Wrong password: 401 "Invalid username or password"
+POST {{base}}/api/v1/auth/login
+Content-Type: {{json}}
+
+{ "username": "student1", "password": "wrong-pass" }
+
+### Missing username: 422
+POST {{base}}/api/v1/auth/login
+Content-Type: {{json}}
+
+{ "password": "pass1234" }
+
+### Resources, first page (public): 200 {data, meta}
+GET {{base}}/api/v1/resources?page=1&limit=12
+
+### Search: the item with 0 units left
+# @name camera
+GET {{base}}/api/v1/resources?q=thermal
+
+### Search: an item with plenty of units
+# @name breadboard
+GET {{base}}/api/v1/resources?q=breadboard
+
+### limit above 50 is reduced to 50; a page past the end is 200 with data []
+GET {{base}}/api/v1/resources?page=99&limit=500
+
+### page that is not a number: 422
+GET {{base}}/api/v1/resources?page=abc
+
+### One resource: 200
+GET {{base}}/api/v1/resources/{{breadboard.response.body.data[0].id}}
+
+### Unknown resource: 404
+GET {{base}}/api/v1/resources/0123456789abcdef01234567
+
+### Book without a token: 401
+POST {{base}}/api/v1/bookings
+Content-Type: {{json}}
+
+{ "resourceId": "{{breadboard.response.body.data[0].id}}" }
+
+### Book as staff: 403 (students only)
+POST {{base}}/api/v1/bookings
+Authorization: Bearer {{staff.response.body.accessToken}}
+Content-Type: {{json}}
+
+{ "resourceId": "{{breadboard.response.body.data[0].id}}" }
+
+### Book 2 breadboard kits: 201 (dates default to today + 7 days)
+# @name booking
+POST {{base}}/api/v1/bookings
+Authorization: Bearer {{student.response.body.accessToken}}
+Content-Type: {{json}}
+
+{ "resourceId": "{{breadboard.response.body.data[0].id}}", "quantity": 2, "purpose": "Lab 3" }
+
+### Book the thermal camera (0 left): 409 "Not enough units left"
+POST {{base}}/api/v1/bookings
+Authorization: Bearer {{student.response.body.accessToken}}
+Content-Type: {{json}}
+x-correlation-id: exam-28
+
+{ "resourceId": "{{camera.response.body.data[0].id}}", "quantity": 1 }
+
+### Invalid booking (quantity 0): 422
+POST {{base}}/api/v1/bookings
+Authorization: Bearer {{student.response.body.accessToken}}
+Content-Type: {{json}}
+
+{ "resourceId": "{{breadboard.response.body.data[0].id}}", "quantity": 0 }
+
+### My bookings: 200 (own only)
+GET {{base}}/api/v1/bookings/mine
+Authorization: Bearer {{student.response.body.accessToken}}
+
+### All bookings as staff: 200
+GET {{base}}/api/v1/bookings?status=pending
+Authorization: Bearer {{staff.response.body.accessToken}}
+
+### All bookings as a student: 403
+GET {{base}}/api/v1/bookings
+Authorization: Bearer {{student.response.body.accessToken}}
+
+### Skip a step (pending → completed): 409 INVALID_TRANSITION
+PATCH {{base}}/api/v1/bookings/{{booking.response.body.data.id}}/status
+Authorization: Bearer {{staff.response.body.accessToken}}
+Content-Type: {{json}}
+
+{ "status": "completed" }
+
+### Confirm: 200
+PATCH {{base}}/api/v1/bookings/{{booking.response.body.data.id}}/status
+Authorization: Bearer {{staff.response.body.accessToken}}
+Content-Type: {{json}}
+
+{ "status": "confirmed" }
+
+### Move backward (confirmed → pending): 409
+PATCH {{base}}/api/v1/bookings/{{booking.response.body.data.id}}/status
+Authorization: Bearer {{staff.response.body.accessToken}}
+Content-Type: {{json}}
+
+{ "status": "pending" }
+
+### Unknown status value: 422
+PATCH {{base}}/api/v1/bookings/{{booking.response.body.data.id}}/status
+Authorization: Bearer {{staff.response.body.accessToken}}
+Content-Type: {{json}}
+
+{ "status": "lost" }
+
+### Student cancels own booking: 200, units come back
+PATCH {{base}}/api/v1/bookings/{{booking.response.body.data.id}}/cancel
+Authorization: Bearer {{student.response.body.accessToken}}
