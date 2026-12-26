@@ -24,7 +24,7 @@ usersRouter.use(authenticate, authorize('ADMIN'));
 usersRouter.get(
   '/',
   validate({ query: listQuery }),
-  asyncHandler(async (req, res) => ok(res, await service.listUsers(req.query))),
+  asyncHandler(async (req, res) => ok(res, await service.listUsers(req.validated.query))),
 );
 
 usersRouter.patch(

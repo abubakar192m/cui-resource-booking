@@ -4,7 +4,7 @@ import * as service from './equipment.service.js';
 const isStaff = (user) => user.role === 'STAFF' || user.role === 'ADMIN';
 
 export async function list(req, res) {
-  const { items, meta, cacheStatus } = await service.listEquipment(req.query, {
+  const { items, meta, cacheStatus } = await service.listEquipment(req.validated.query, {
     canSeeInactive: isStaff(req.user),
   });
   res.set('X-Cache', cacheStatus);

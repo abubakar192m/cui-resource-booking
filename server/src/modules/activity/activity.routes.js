@@ -20,7 +20,7 @@ activityRouter.get(
   authorize('STAFF', 'ADMIN'),
   validate({ query: listQuery }),
   asyncHandler(async (req, res) => {
-    const { items, meta } = await listActivity(req.query);
+    const { items, meta } = await listActivity(req.validated.query);
     ok(res, items, { meta });
   }),
 );

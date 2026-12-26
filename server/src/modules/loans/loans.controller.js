@@ -6,16 +6,16 @@ export async function create(req, res) {
 }
 
 export async function listForEquipment(req, res) {
-  ok(res, await service.listLoansForEquipment(req.params.id, req.query));
+  ok(res, await service.listLoansForEquipment(req.params.id, req.validated.query));
 }
 
 export async function list(req, res) {
-  const { items, meta } = await service.listLoans(req.query);
+  const { items, meta } = await service.listLoans(req.validated.query);
   ok(res, items, { meta });
 }
 
 export async function listMine(req, res) {
-  ok(res, await service.listMyLoans(req.user.id, req.query));
+  ok(res, await service.listMyLoans(req.user.id, req.validated.query));
 }
 
 export async function getOne(req, res) {
