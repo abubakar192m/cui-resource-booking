@@ -1,0 +1,243 @@
+import { pathToFileURL } from 'node:url';
+import bcrypt from 'bcryptjs';
+
+const DAY = 24 * 60 * 60 * 1000;
+const daysFromNow = (n) => {
+  const d = new Date(Date.now() + n * DAY);
+  d.setUTCHours(9, 0, 0, 0);
+  return d;
+};
+
+export const DEMO_PASSWORD = 'Password123!';
+
+const USERS = [
+  { name: 'Ayesha Admin', email: 'admin@cui.edu.pk', role: 'ADMIN' },
+  { name: 'Bilal Staff', email: 'staff@cui.edu.pk', role: 'STAFF' },
+  { name: 'Sana Staff', email: 'staff2@cui.edu.pk', role: 'STAFF' },
+  { name: 'Ali Student', email: 'student@cui.edu.pk', role: 'STUDENT' },
+  { name: 'Fatima Student', email: 'student2@cui.edu.pk', role: 'STUDENT' },
+  { name: 'Hamza Student', email: 'student3@cui.edu.pk', role: 'STUDENT' },
+];
+
+const EQUIPMENT = [
+  [
+    'Digital Microscope',
+    'Microscopy',
+    10,
+    'Bio Lab 1',
+    '40x–1000x digital microscope with USB camera output.',
+  ],
+  [
+    'Digital Multimeter',
+    'Measurement',
+    15,
+    'Electronics Lab',
+    'Auto-ranging DMM for voltage, current, resistance and continuity.',
+  ],
+  [
+    'Oscilloscope',
+    'Electronics',
+    5,
+    'Electronics Lab',
+    '100 MHz, 2-channel digital storage oscilloscope.',
+  ],
+  [
+    'Soldering Station',
+    'Electronics',
+    8,
+    'Electronics Lab',
+    'Temperature-controlled soldering station with stand and tips.',
+  ],
+  [
+    'Arduino Uno Kit',
+    'Robotics',
+    20,
+    'Embedded Lab',
+    'Arduino Uno R3 with breadboard, sensors, jumpers and LEDs.',
+  ],
+  [
+    'Raspberry Pi 4',
+    'Computing',
+    12,
+    'Embedded Lab',
+    '4 GB Raspberry Pi 4 with case, power supply and 32 GB SD card.',
+  ],
+  [
+    'Function Generator',
+    'Electronics',
+    6,
+    'Electronics Lab',
+    'Arbitrary waveform generator up to 20 MHz.',
+  ],
+  [
+    'Logic Analyzer',
+    'Measurement',
+    4,
+    'Embedded Lab',
+    '16-channel USB logic analyzer with protocol decoding.',
+  ],
+  [
+    'DC Power Supply',
+    'Electronics',
+    7,
+    'Electronics Lab',
+    'Dual-output bench supply, 0–30 V / 0–5 A.',
+  ],
+  ['3D Printer', 'Computing', 2, 'Fab Lab', 'FDM printer, 220×220×250 mm build volume, PLA/PETG.'],
+  [
+    'Centrifuge',
+    'Chemistry',
+    3,
+    'Chemistry Lab',
+    'Benchtop centrifuge, up to 6000 RPM, 8 × 15 ml tubes.',
+  ],
+  ['pH Meter', 'Chemistry', 9, 'Chemistry Lab', 'Portable pH meter with temperature compensation.'],
+  [
+    'Robotic Arm Kit',
+    'Robotics',
+    3,
+    'Robotics Lab',
+    '6-DOF servo robotic arm kit with controller board.',
+  ],
+  [
+    'Thermal Camera',
+    'Measurement',
+    1,
+    'Physics Lab',
+    '160×120 thermal imaging camera, −20 °C to 400 °C.',
+  ],
+];
+
+// [studentEmail, equipmentName, quantity, status, startOffsetDays, lengthDays, purpose]
+const LOANS = [
+  ['student@cui.edu.pk', 'Oscilloscope', 2, 'PENDING', 1, 5, 'Signals & Systems lab assignment'],
+  ['student@cui.edu.pk', 'Arduino Uno Kit', 3, 'CONFIRMED', 0, 14, 'IoT semester project'],
+  ['student@cui.edu.pk', 'Digital Multimeter', 1, 'COMPLETED', -20, 7, 'Circuit analysis practice'],
+  ['student@cui.edu.pk', 'Thermal Camera', 1, 'CONFIRMED', 0, 3, 'Heat-loss survey for FYP'],
+  ['student2@cui.edu.pk', 'Raspberry Pi 4', 2, 'PENDING', 2, 10, 'Edge AI prototype'],
+  ['student2@cui.edu.pk', 'Digital Microscope', 1, 'CONFIRMED', 0, 7, 'Cell biology imaging'],
+  ['student2@cui.edu.pk', 'Soldering Station', 2, 'CANCELLED', 3, 2, 'PCB assembly'],
+  ['student2@cui.edu.pk', 'Robotic Arm Kit', 2, 'PENDING', 1, 14, 'Robotics competition'],
+  ['student3@cui.edu.pk', '3D Printer', 1, 'CONFIRMED', 0, 4, 'Enclosure prototyping'],
+  ['student3@cui.edu.pk', 'Logic Analyzer', 1, 'PENDING', 1, 3, 'I2C debugging'],
+  ['student3@cui.edu.pk', 'Function Generator', 2, 'COMPLETED', -15, 5, 'Filter design lab'],
+];
+
+const ACTIVE = new Set(['PENDING', 'CONFIRMED']);
+const ACTION = {
+  CONFIRMED: 'LOAN_CONFIRMED',
+  COMPLETED: 'LOAN_COMPLETED',
+  CANCELLED: 'LOAN_CANCELLED',
+};
+
+export async function seed(prisma) {
+  await prisma.activityLog.deleteMany();
+  await prisma.loan.deleteMany();
+  await prisma.refreshToken.deleteMany();
+  await prisma.equipment.deleteMany();
+  await prisma.user.deleteMany();
+
+  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+  const users = {};
+  for (const u of USERS) {
+    users[u.email] = await prisma.user.create({ data: { ...u, passwordHash } });
+  }
+
+  const held = {};
+  for (const [, name, qty, status] of LOANS) {
+    if (ACTIVE.has(status)) held[name] = (held[name] ?? 0) + qty;
+  }
+
+  const equipment = {};
+  for (const [name, category, total, location, description] of EQUIPMENT) {
+    equipment[name] = await prisma.equipment.create({
+      data: {
+        name,
+        category,
+        location,
+        description,
+        totalQuantity: total,
+        availableQuantity: total - (held[name] ?? 0),
+      },
+    });
+  }
+
+  const staff = users['staff@cui.edu.pk'];
+  let minutesAgo = LOANS.length * 30;
+  for (const [email, name, quantity, status, startOffset, length, purpose] of LOANS) {
+    const createdAt = new Date(Date.now() - minutesAgo * 60 * 1000);
+    minutesAgo -= 30;
+    const student = users[email];
+    const eq = equipment[name];
+    const loan = await prisma.loan.create({
+      data: {
+        userId: student.id,
+        equipmentId: eq.id,
+        quantity,
+        status,
+        purpose,
+        startDate: daysFromNow(startOffset),
+        endDate: daysFromNow(startOffset + length),
+        createdAt,
+      },
+    });
+    const meta = { equipmentId: eq.id, equipmentName: name, quantity, studentName: student.name };
+    await prisma.activityLog.create({
+      data: {
+        actorId: student.id,
+        action: 'LOAN_CREATED',
+        entity: 'Loan',
+        entityId: loan.id,
+        meta,
+        createdAt,
+      },
+    });
+    if (status !== 'PENDING') {
+      const actor = status === 'CANCELLED' ? student : staff;
+      await prisma.activityLog.create({
+        data: {
+          actorId: actor.id,
+          action: ACTION[status],
+          entity: 'Loan',
+          entityId: loan.id,
+          meta: { ...meta, to: status },
+          createdAt: new Date(createdAt.getTime() + 10 * 60 * 1000),
+        },
+      });
+    }
+  }
+
+  return { users, equipment };
+}
+
+export async function clearEquipmentCache(redis) {
+  let cursor = '0';
+  do {
+    const [next, keys] = await redis.scan(cursor, 'MATCH', 'equipment:*', 'COUNT', 200);
+    cursor = next;
+    if (keys.length) await redis.del(...keys);
+  } while (cursor !== '0');
+}
+
+async function main() {
+  const { prisma } = await import('../src/config/prisma.js');
+  const { redis, waitForRedis } = await import('../src/config/redis.js');
+  try {
+    const { users, equipment } = await seed(prisma);
+    if (await waitForRedis()) await clearEquipmentCache(redis);
+    console.log(
+      `Seeded ${Object.keys(users).length} users, ${Object.keys(equipment).length} equipment items, ${LOANS.length} loans.`,
+    );
+    console.log(`Demo password for every account: ${DEMO_PASSWORD}`);
+  } finally {
+    await prisma.$disconnect();
+    redis.disconnect();
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

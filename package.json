@@ -1,0 +1,35 @@
+{
+  "name": "cui-resource-booking",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CUI Campus Resource Booking Service — Variant 0 (Lab Equipment / Loan)",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c blue,magenta \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "db:local": "node scripts/local-db.mjs",
+    "db:migrate": "npm run db:migrate -w server",
+    "db:deploy": "npm run db:deploy -w server",
+    "db:seed": "npm run db:seed -w server",
+    "test": "npm run test -w server && npm run test -w client",
+    "lint": "npm run lint -w server && npm run lint -w client",
+    "format": "prettier --write .",
+    "dev:lb": "concurrently -k -n lb,client -c yellow,magenta \"npm run lb\" \"npm run dev -w client\"",
+    "lb": "node loadbalancer/server.mjs",
+    "lb:verify": "node loadbalancer/verify.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "embedded-postgres": "16.15.0-beta.19",
+    "prettier": "^3.6.2"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "http-proxy": "^1.18.1"
+  }
+}

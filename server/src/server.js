@@ -1,0 +1,53 @@
+import http from 'node:http';
+import { pathToFileURL } from 'node:url';
+import { createApp } from './app.js';
+import { env } from './config/env.js';
+import { prisma } from './config/prisma.js';
+import { createPubSubClients, redis, waitForRedis } from './config/redis.js';
+import { closeSocket, initSocket } from './realtime/socket.js';
+import { logger } from './utils/logger.js';
+
+export async function buildServer() {
+  const app = createApp();
+  const httpServer = http.createServer(app);
+
+  let pubSub = {};
+  if (await waitForRedis()) {
+    pubSub = createPubSubClients();
+  } else {
+    logger.warn('Redis not reachable: Socket.IO uses the in-memory adapter (single instance only)');
+  }
+  initSocket(httpServer, pubSub);
+
+  const close = async () => {
+    await closeSocket();
+    await new Promise((resolve) => httpServer.close(() => resolve()));
+    pubSub.pubClient?.disconnect();
+    pubSub.subClient?.disconnect();
+  };
+  return { app, httpServer, close };
+}
+
+async function main() {
+  const { httpServer, close } = await buildServer();
+  httpServer.listen(env.port, () => {
+    logger.info(`API listening on http://localhost:${env.port}/api  (docs: /api/docs)`);
+  });
+
+  const shutdown = async (signal) => {
+    logger.info(`${signal} received, shutting down`);
+    await close();
+    await prisma.$disconnect();
+    redis.disconnect();
+    process.exit(0);
+  };
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    logger.error('Failed to start server', err);
+    process.exit(1);
+  });
+}

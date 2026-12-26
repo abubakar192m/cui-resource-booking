@@ -1,0 +1,44 @@
+import dotenv from 'dotenv';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+dotenv.config({ path: path.join(serverRoot, '.env') });
+
+const nodeEnv = process.env.NODE_ENV || 'development';
+const isTest = nodeEnv === 'test';
+const isProd = nodeEnv === 'production';
+
+function required(name, fallback) {
+  const value = process.env[name] ?? fallback;
+  if (value === undefined || value === '') {
+    throw new Error(`Missing required environment variable ${name}`);
+  }
+  return value;
+}
+
+function secret(name, devFallback) {
+  if (isProd) return required(name);
+  return process.env[name] || devFallback;
+}
+
+const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
+
+export const env = {
+  nodeEnv,
+  isTest,
+  isProd,
+  serverRoot,
+  port: Number(process.env.PORT || 4000),
+  clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
+  databaseUrl: isTest ? required('TEST_DATABASE_URL') : required('DATABASE_URL'),
+  redisUrl: isTest ? process.env.TEST_REDIS_URL || `${redisUrl.replace(/\/\d+$/, '')}/1` : redisUrl,
+  jwtAccessSecret: secret('JWT_ACCESS_SECRET', 'dev_access_secret'),
+  jwtRefreshSecret: secret('JWT_REFRESH_SECRET', 'dev_refresh_secret'),
+  accessTokenTtl: process.env.ACCESS_TOKEN_TTL || '15m',
+  refreshTokenTtlDays: Number(process.env.REFRESH_TOKEN_TTL_DAYS || 7),
+  allowedEmailDomain: (process.env.ALLOWED_EMAIL_DOMAIN || '').trim().toLowerCase(),
+  authRateLimit: isTest ? 10_000 : Number(process.env.AUTH_RATE_LIMIT || 20),
+  trustProxy: process.env.TRUST_PROXY || 'loopback',
+  instanceId: process.env.INSTANCE_ID || `api-${process.env.PORT || 4000}`,
+};
