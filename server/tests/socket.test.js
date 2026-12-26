@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { io as connect } from 'socket.io-client';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from '@jest/globals';
 import { buildServer } from '../src/server.js';
 import { bearer, loanDates, loginAs, prisma, resetDatabase, teardown } from './helpers.js';
 
