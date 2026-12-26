@@ -1,8 +1,12 @@
 node_modules/
 dist/
 coverage/
-.env
-.env.local
+.next/
 *.log
-.pgdata/
 .DS_Store
+# Old embedded-Postgres data from the midterm (no longer used)
+.pgdata/
+
+# Secrets: every .env file except the examples
+.env*
+!.env.example
