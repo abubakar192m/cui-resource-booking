@@ -5,7 +5,6 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import swaggerUi from 'swagger-ui-express';
-import YAML from 'yaml';
 import { env } from './config/env.js';
 import { prisma } from './config/prisma.js';
 import { isRedisReady, redis } from './config/redis.js';
@@ -19,7 +18,7 @@ import { loansRouter } from './modules/loans/loans.routes.js';
 import { usersRouter } from './modules/users/users.routes.js';
 import { asyncHandler } from './utils/asyncHandler.js';
 
-const openApiDoc = YAML.parse(fs.readFileSync(path.join(env.serverRoot, 'openapi.yaml'), 'utf8'));
+const openApiDoc = JSON.parse(fs.readFileSync(path.join(env.serverRoot, 'openapi.json'), 'utf8'));
 
 export function createApp() {
   const app = express();
