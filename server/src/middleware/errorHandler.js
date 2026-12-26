@@ -2,10 +2,15 @@ import mongoose from 'mongoose';
 import { ApiError } from '../utils/ApiError.js';
 import { logger } from '../utils/logger.js';
 
+// Every error body has a top-level `message`, plus a `code` and the request's correlation id.
 const send = (res, status, code, message, details) =>
-  res
-    .status(status)
-    .json({ success: false, code, message, ...(details !== undefined && { details }) });
+  res.status(status).json({
+    success: false,
+    message,
+    code,
+    correlationId: res.req?.correlationId,
+    ...(details !== undefined && { details }),
+  });
 
 export function notFoundHandler(req, res) {
   send(res, 404, 'ROUTE_NOT_FOUND', `Route ${req.method} ${req.originalUrl} not found`);
