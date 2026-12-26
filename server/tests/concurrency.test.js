@@ -7,7 +7,9 @@ import {
   createEquipment,
   loanDates,
   loginAs,
-  prisma,
+  Equipment,
+  Loan,
+  Types,
   resetDatabase,
   teardown,
 } from './helpers.js';
@@ -52,11 +54,11 @@ describe('concurrent loan requests', () => {
     expect(rejected).toHaveLength(5);
     expect(await availableOf(eq.id)).toBe(0);
 
-    const activeLoans = await prisma.loan.aggregate({
-      where: { equipmentId: eq.id, status: { in: ['PENDING', 'CONFIRMED'] } },
-      _sum: { quantity: true },
-    });
-    expect(activeLoans._sum.quantity).toBe(5);
+    const [activeLoans] = await Loan.aggregate([
+      { $match: { equipment: new Types.ObjectId(eq.id), status: { $in: ['PENDING', 'CONFIRMED'] } } },
+      { $group: { _id: null, quantity: { $sum: '$quantity' } } },
+    ]);
+    expect(activeLoans.quantity).toBe(5);
 
     const listed = await request(app)
       .get('/api/equipment?search=Race Item B')
@@ -64,10 +66,13 @@ describe('concurrent loan requests', () => {
     expect(listed.body.data[0].availableQuantity).toBe(0);
   });
 
-  it('the database itself refuses negative stock (CHECK constraint)', async () => {
+  it('the database itself refuses negative stock (collection validator)', async () => {
     const eq = await createEquipment(staff, { name: 'Race Item C', totalQuantity: 1 });
     await expect(
-      prisma.$executeRaw`UPDATE "Equipment" SET "availableQuantity" = -1 WHERE id = ${eq.id}`,
-    ).rejects.toThrow(/equipment_avail_range/);
+      Equipment.updateOne({ _id: eq.id }, { $set: { availableQuantity: -1 } }),
+    ).rejects.toMatchObject({ code: 121 });
+    await expect(
+      Equipment.updateOne({ _id: eq.id }, { $set: { availableQuantity: 2 } }),
+    ).rejects.toMatchObject({ code: 121 });
   });
 });

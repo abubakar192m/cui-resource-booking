@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import mongoose from 'mongoose';
 import { ApiError } from '../utils/ApiError.js';
 import { logger } from '../utils/logger.js';
 
@@ -25,16 +25,27 @@ export function errorHandler(err, req, res, _next) {
     );
   }
 
-  if (err instanceof Prisma.PrismaClientKnownRequestError) {
-    if (err.code === 'P2025') return send(res, 404, 'NOT_FOUND', 'Resource not found');
-    if (err.code === 'P2002') {
-      return send(res, 409, 'CONFLICT', 'A record with this value already exists', {
-        fields: err.meta?.target,
-      });
-    }
-    if (err.code === 'P2010' && /check constraint/i.test(err.message)) {
-      return send(res, 409, 'CONSTRAINT_VIOLATION', 'The change would violate an inventory rule');
-    }
+  if (err instanceof mongoose.Error.CastError) {
+    return send(res, 404, 'NOT_FOUND', 'Resource not found');
+  }
+  if (err instanceof mongoose.Error.ValidationError) {
+    const issues = Object.values(err.errors);
+    return send(
+      res,
+      400,
+      'VALIDATION_ERROR',
+      issues[0]?.message || 'Invalid input',
+      issues.map((i) => ({ path: i.path, message: i.message })),
+    );
+  }
+  if (err.code === 11000) {
+    return send(res, 409, 'CONFLICT', 'A record with this value already exists', {
+      fields: Object.keys(err.keyPattern ?? {}),
+    });
+  }
+  // 121 = the collection validator refused the write (the stock invariants).
+  if (err.code === 121) {
+    return send(res, 409, 'CONSTRAINT_VIOLATION', 'The change would violate an inventory rule');
   }
 
   if (err.type === 'entity.parse.failed')

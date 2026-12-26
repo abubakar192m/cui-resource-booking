@@ -1,20 +1,15 @@
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: cui-booking-postgres
+  mongo:
+    image: mongo:8
+    container_name: cui-booking-mongo
     restart: unless-stopped
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: cui_booking
     ports:
-      - '5432:5432'
+      # Override when 27017 is taken on the host, e.g. MONGO_PORT=27018 docker compose up -d
+      - '${MONGO_PORT:-27017}:27017'
     volumes:
-      - pgdata:/var/lib/postgresql/data
-      # Creates the separate test database on first start
-      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - mongodata:/data/db
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U postgres -d cui_booking']
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.adminCommand("ping").ok']
       interval: 5s
       timeout: 5s
       retries: 10
@@ -25,7 +20,7 @@ services:
     restart: unless-stopped
     command: ['redis-server', '--appendonly', 'yes']
     ports:
-      - '6379:6379'
+      - '${REDIS_PORT:-6379}:6379'
     volumes:
       - redisdata:/data
     healthcheck:
@@ -35,5 +30,5 @@ services:
       retries: 10
 
 volumes:
-  pgdata:
+  mongodata:
   redisdata:

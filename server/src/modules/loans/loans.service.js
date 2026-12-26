@@ -1,15 +1,17 @@
-import { prisma, TX_OPTIONS } from '../../config/prisma.js';
+import { Equipment, Loan, User } from '../../models/index.js';
 import { realtime } from '../../realtime/socket.js';
 import { ApiError } from '../../utils/ApiError.js';
+import { containsText, isObjectId } from '../../utils/ids.js';
+import { logger } from '../../utils/logger.js';
 import { toLoanDto } from '../../utils/serializers.js';
 import { logActivity } from '../activity/activity.service.js';
 import * as stockCache from '../equipment/equipment.cache.js';
 import { canTransition, RELEASING_STATUSES } from './loan.stateMachine.js';
 
-const LOAN_INCLUDE = {
-  user: { select: { id: true, name: true, email: true } },
-  equipment: { select: { id: true, name: true, category: true, imageUrl: true, location: true } },
-};
+const POPULATE = [
+  { path: 'user', select: 'name email' },
+  { path: 'equipment', select: 'name category imageUrl location' },
+];
 
 const ACTION_BY_STATUS = {
   CONFIRMED: 'LOAN_CONFIRMED',
@@ -19,40 +21,60 @@ const ACTION_BY_STATUS = {
 
 const notFound = () => ApiError.notFound('Loan not found');
 
-// The conditional UPDATE is the stock check: the row lock makes a concurrent request
-// re-check availableQuantity against the committed value, so stock can't be oversold.
+const changeStock = (equipmentId, delta) =>
+  Equipment.findOneAndUpdate(
+    { _id: equipmentId },
+    { $inc: { availableQuantity: delta } },
+    { returnDocument: 'after', projection: { availableQuantity: 1, totalQuantity: 1 } },
+  ).lean();
+
 export async function createLoan(equipmentId, { quantity, startDate, endDate, purpose }, user) {
-  const { loan, stock } = await prisma.$transaction(async (tx) => {
-    const rows = await tx.$queryRaw`
-      UPDATE "Equipment"
-      SET "availableQuantity" = "availableQuantity" - ${quantity}, "updatedAt" = now()
-      WHERE id = ${equipmentId} AND "isActive" = true AND "availableQuantity" >= ${quantity}
-      RETURNING "availableQuantity", "totalQuantity"`;
+  if (!isObjectId(equipmentId)) throw ApiError.notFound('Equipment not found');
 
-    if (rows.length === 0) {
-      const eq = await tx.equipment.findUnique({ where: { id: equipmentId } });
-      if (!eq || !eq.isActive) throw ApiError.notFound('Equipment not found');
-      throw ApiError.conflict('NOT_ENOUGH_UNITS', 'Not enough units left', {
-        availableQuantity: eq.availableQuantity,
-        requestedQuantity: quantity,
-      });
-    }
+  // One atomic step checks and takes the units. Two students racing for the last unit
+  // cannot both match `availableQuantity >= quantity`.
+  const stock = await Equipment.findOneAndUpdate(
+    { _id: equipmentId, isActive: true, availableQuantity: { $gte: quantity } },
+    { $inc: { availableQuantity: -quantity } },
+    { returnDocument: 'after', projection: { availableQuantity: 1, totalQuantity: 1, name: 1 } },
+  ).lean();
 
-    const created = await tx.loan.create({
-      data: { userId: user.id, equipmentId, quantity, startDate, endDate, purpose },
-      include: LOAN_INCLUDE,
+  if (!stock) {
+    const eq = await Equipment.findById(equipmentId, 'isActive availableQuantity').lean();
+    if (!eq || !eq.isActive) throw ApiError.notFound('Equipment not found');
+    throw ApiError.conflict('NOT_ENOUGH_UNITS', 'Not enough units left', {
+      availableQuantity: eq.availableQuantity,
+      requestedQuantity: quantity,
     });
-    await logActivity(tx, {
-      actorId: user.id,
-      action: 'LOAN_CREATED',
-      entity: 'Loan',
-      entityId: created.id,
-      meta: { equipmentId, equipmentName: created.equipment.name, quantity },
-    });
-    return { loan: created, stock: rows[0] };
-  }, TX_OPTIONS);
+  }
 
-  const dto = toLoanDto(loan);
+  let loan;
+  try {
+    loan = await Loan.create({
+      user: user.id,
+      equipment: equipmentId,
+      quantity,
+      startDate,
+      endDate,
+      purpose,
+    });
+  } catch (err) {
+    // The units were taken but no loan exists: give them back before failing.
+    await changeStock(equipmentId, quantity).catch((undoErr) =>
+      logger.error({ err: undoErr, equipmentId, quantity }, 'could not return units after failed loan'),
+    );
+    throw err;
+  }
+
+  await loan.populate(POPULATE);
+  const dto = toLoanDto(loan.toObject());
+  await logActivity({
+    actorId: user.id,
+    action: 'LOAN_CREATED',
+    entity: 'Loan',
+    entityId: loan._id,
+    meta: { equipmentId, equipmentName: stock.name, quantity },
+  });
   await stockCache.adjustStock(equipmentId, -quantity);
   realtime.availabilityChanged({
     equipmentId,
@@ -63,107 +85,108 @@ export async function createLoan(equipmentId, { quantity, startDate, endDate, pu
   return dto;
 }
 
-// updateMany guarded by the current status acts as compare-and-set, so units are released once.
+// The status update filters on the status it read, so of two parallel cancels only one
+// matches, and units are given back exactly once.
 export async function transitionLoan(loanId, nextStatus, user) {
-  const { loan, stock } = await prisma.$transaction(async (tx) => {
-    const current = await tx.loan.findUnique({ where: { id: loanId }, include: LOAN_INCLUDE });
-    // Students get 404 (not 403) for other students' loans so existence is not leaked.
-    if (!current || (user.role === 'STUDENT' && current.userId !== user.id)) throw notFound();
+  if (!isObjectId(loanId)) throw notFound();
+  const current = await Loan.findById(loanId).populate(POPULATE).lean();
+  // Students get 404 (not 403) for other students' loans so existence is not leaked.
+  if (!current || (user.role === 'STUDENT' && String(current.user._id) !== user.id)) {
+    throw notFound();
+  }
 
-    const invalid = () =>
-      ApiError.conflict(
-        'INVALID_TRANSITION',
-        `Cannot change a ${current.status.toLowerCase()} loan to ${nextStatus.toLowerCase()}`,
-        { from: current.status.toLowerCase(), to: nextStatus.toLowerCase() },
-      );
-    if (!canTransition(current.status, nextStatus)) throw invalid();
+  const invalid = () =>
+    ApiError.conflict(
+      'INVALID_TRANSITION',
+      `Cannot change a ${current.status.toLowerCase()} loan to ${nextStatus.toLowerCase()}`,
+      { from: current.status.toLowerCase(), to: nextStatus.toLowerCase() },
+    );
+  if (!canTransition(current.status, nextStatus)) throw invalid();
 
-    const { count } = await tx.loan.updateMany({
-      where: { id: loanId, status: current.status },
-      data: { status: nextStatus },
-    });
-    if (count === 0) throw invalid();
+  const updated = await Loan.findOneAndUpdate(
+    { _id: loanId, status: current.status },
+    { $set: { status: nextStatus } },
+    { returnDocument: 'after' },
+  ).lean();
+  if (!updated) throw invalid();
 
-    let released = null;
-    if (RELEASING_STATUSES.includes(nextStatus)) {
-      [released] = await tx.$queryRaw`
-        UPDATE "Equipment"
-        SET "availableQuantity" = "availableQuantity" + ${current.quantity}, "updatedAt" = now()
-        WHERE id = ${current.equipmentId}
-        RETURNING "availableQuantity", "totalQuantity"`;
-    }
+  const equipmentId = String(current.equipment._id);
+  let stock = null;
+  if (RELEASING_STATUSES.includes(nextStatus)) {
+    stock = await changeStock(equipmentId, current.quantity);
+  }
 
-    await logActivity(tx, {
-      actorId: user.id,
-      action: ACTION_BY_STATUS[nextStatus],
-      entity: 'Loan',
-      entityId: loanId,
-      meta: {
-        equipmentId: current.equipmentId,
-        equipmentName: current.equipment.name,
-        quantity: current.quantity,
-        studentName: current.user.name,
-        from: current.status,
-        to: nextStatus,
-      },
-    });
-
-    return { loan: { ...current, status: nextStatus, updatedAt: new Date() }, stock: released };
-  }, TX_OPTIONS);
+  await logActivity({
+    actorId: user.id,
+    action: ACTION_BY_STATUS[nextStatus],
+    entity: 'Loan',
+    entityId: loanId,
+    meta: {
+      equipmentId,
+      equipmentName: current.equipment.name,
+      quantity: current.quantity,
+      studentName: current.user.name,
+      from: current.status,
+      to: nextStatus,
+    },
+  });
 
   if (stock) {
-    await stockCache.adjustStock(loan.equipmentId, loan.quantity);
+    await stockCache.adjustStock(equipmentId, current.quantity);
     realtime.availabilityChanged({
-      equipmentId: loan.equipmentId,
+      equipmentId,
       availableQuantity: stock.availableQuantity,
       totalQuantity: stock.totalQuantity,
     });
   }
-  realtime.loanUpdated(loan.userId, {
-    loanId: loan.id,
-    status: loan.status.toLowerCase(),
-    equipmentId: loan.equipmentId,
-    equipmentName: loan.equipment.name,
-    quantity: loan.quantity,
+  realtime.loanUpdated(String(current.user._id), {
+    loanId,
+    status: nextStatus.toLowerCase(),
+    equipmentId,
+    equipmentName: current.equipment.name,
+    quantity: current.quantity,
   });
-  return toLoanDto(loan);
+  return toLoanDto({ ...current, status: nextStatus, updatedAt: updated.updatedAt });
 }
 
 export async function getLoan(loanId, user) {
-  const loan = await prisma.loan.findUnique({ where: { id: loanId }, include: LOAN_INCLUDE });
-  if (!loan || (user.role === 'STUDENT' && loan.userId !== user.id)) throw notFound();
+  const loan = isObjectId(loanId) ? await Loan.findById(loanId).populate(POPULATE).lean() : null;
+  if (!loan || (user.role === 'STUDENT' && String(loan.user._id) !== user.id)) throw notFound();
   return toLoanDto(loan);
 }
 
 export async function listMyLoans(userId, { status }) {
-  const loans = await prisma.loan.findMany({
-    where: { userId, ...(status && { status }) },
-    orderBy: { createdAt: 'desc' },
-    include: LOAN_INCLUDE,
-  });
+  const loans = await Loan.find({ user: userId, ...(status && { status }) })
+    .sort({ createdAt: -1, _id: -1 })
+    .populate(POPULATE)
+    .lean();
   return loans.map(toLoanDto);
 }
 
-export async function listLoans({ status, search, page, pageSize }) {
-  const where = {
-    ...(status && { status }),
-    ...(search && {
-      OR: [
-        { user: { name: { contains: search, mode: 'insensitive' } } },
-        { user: { email: { contains: search, mode: 'insensitive' } } },
-        { equipment: { name: { contains: search, mode: 'insensitive' } } },
-      ],
-    }),
+async function searchFilter(search) {
+  const pattern = containsText(search);
+  const [users, equipment] = await Promise.all([
+    User.find({ $or: [{ name: pattern }, { email: pattern }] }, '_id').lean(),
+    Equipment.find({ name: pattern }, '_id').lean(),
+  ]);
+  return {
+    $or: [
+      { user: { $in: users.map((u) => u._id) } },
+      { equipment: { $in: equipment.map((e) => e._id) } },
+    ],
   };
-  const [loans, total] = await prisma.$transaction([
-    prisma.loan.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      skip: (page - 1) * pageSize,
-      take: pageSize,
-      include: LOAN_INCLUDE,
-    }),
-    prisma.loan.count({ where }),
+}
+
+export async function listLoans({ status, search, page, pageSize }) {
+  const filter = { ...(status && { status }), ...(search && (await searchFilter(search))) };
+  const [loans, total] = await Promise.all([
+    Loan.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
+      .populate(POPULATE)
+      .lean(),
+    Loan.countDocuments(filter),
   ]);
   return {
     items: loans.map(toLoanDto),
@@ -172,15 +195,12 @@ export async function listLoans({ status, search, page, pageSize }) {
 }
 
 export async function listLoansForEquipment(equipmentId, { status }) {
-  const equipment = await prisma.equipment.findUnique({
-    where: { id: equipmentId },
-    select: { id: true },
-  });
-  if (!equipment) throw ApiError.notFound('Equipment not found');
-  const loans = await prisma.loan.findMany({
-    where: { equipmentId, ...(status && { status }) },
-    orderBy: { createdAt: 'desc' },
-    include: LOAN_INCLUDE,
-  });
+  if (!isObjectId(equipmentId) || !(await Equipment.exists({ _id: equipmentId }))) {
+    throw ApiError.notFound('Equipment not found');
+  }
+  const loans = await Loan.find({ equipment: equipmentId, ...(status && { status }) })
+    .sort({ createdAt: -1, _id: -1 })
+    .populate(POPULATE)
+    .lean();
   return loans.map(toLoanDto);
 }

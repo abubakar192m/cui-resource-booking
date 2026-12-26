@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import bcrypt from 'bcryptjs';
+import { ActivityLog, Equipment, Loan, RefreshToken, User } from './models/index.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const daysFromNow = (n) => {
@@ -130,17 +131,19 @@ const ACTION = {
   CANCELLED: 'LOAN_CANCELLED',
 };
 
-export async function seed(prisma) {
-  await prisma.activityLog.deleteMany();
-  await prisma.loan.deleteMany();
-  await prisma.refreshToken.deleteMany();
-  await prisma.equipment.deleteMany();
-  await prisma.user.deleteMany();
+export async function seed() {
+  await Promise.all([
+    ActivityLog.deleteMany({}),
+    Loan.deleteMany({}),
+    RefreshToken.deleteMany({}),
+    Equipment.deleteMany({}),
+    User.deleteMany({}),
+  ]);
 
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
   const users = {};
   for (const u of USERS) {
-    users[u.email] = await prisma.user.create({ data: { ...u, passwordHash } });
+    users[u.email] = (await User.create({ ...u, passwordHash })).toObject();
   }
 
   const held = {};
@@ -150,16 +153,15 @@ export async function seed(prisma) {
 
   const equipment = {};
   for (const [name, category, total, location, description] of EQUIPMENT) {
-    equipment[name] = await prisma.equipment.create({
-      data: {
-        name,
-        category,
-        location,
-        description,
-        totalQuantity: total,
-        availableQuantity: total - (held[name] ?? 0),
-      },
+    const doc = await Equipment.create({
+      name,
+      category,
+      location,
+      description,
+      totalQuantity: total,
+      availableQuantity: total - (held[name] ?? 0),
     });
+    equipment[name] = { ...doc.toObject(), id: String(doc._id) };
   }
 
   const staff = users['staff@cui.edu.pk'];
@@ -169,40 +171,34 @@ export async function seed(prisma) {
     minutesAgo -= 30;
     const student = users[email];
     const eq = equipment[name];
-    const loan = await prisma.loan.create({
-      data: {
-        userId: student.id,
-        equipmentId: eq.id,
-        quantity,
-        status,
-        purpose,
-        startDate: daysFromNow(startOffset),
-        endDate: daysFromNow(startOffset + length),
-        createdAt,
-      },
+    const loan = await Loan.create({
+      user: student._id,
+      equipment: eq._id,
+      quantity,
+      status,
+      purpose,
+      startDate: daysFromNow(startOffset),
+      endDate: daysFromNow(startOffset + length),
+      createdAt,
     });
     const meta = { equipmentId: eq.id, equipmentName: name, quantity, studentName: student.name };
-    await prisma.activityLog.create({
-      data: {
-        actorId: student.id,
-        action: 'LOAN_CREATED',
-        entity: 'Loan',
-        entityId: loan.id,
-        meta,
-        createdAt,
-      },
+    await ActivityLog.create({
+      actor: student._id,
+      action: 'LOAN_CREATED',
+      entity: 'Loan',
+      entityId: String(loan._id),
+      meta,
+      createdAt,
     });
     if (status !== 'PENDING') {
       const actor = status === 'CANCELLED' ? student : staff;
-      await prisma.activityLog.create({
-        data: {
-          actorId: actor.id,
-          action: ACTION[status],
-          entity: 'Loan',
-          entityId: loan.id,
-          meta: { ...meta, to: status },
-          createdAt: new Date(createdAt.getTime() + 10 * 60 * 1000),
-        },
+      await ActivityLog.create({
+        actor: actor._id,
+        action: ACTION[status],
+        entity: 'Loan',
+        entityId: String(loan._id),
+        meta: { ...meta, to: status },
+        createdAt: new Date(createdAt.getTime() + 10 * 60 * 1000),
       });
     }
   }
@@ -220,17 +216,18 @@ export async function clearEquipmentCache(redis) {
 }
 
 async function main() {
-  const { prisma } = await import('../src/config/prisma.js');
-  const { closeRedis, redis, waitForRedis } = await import('../src/config/redis.js');
+  const { connectDb, disconnectDb } = await import('./config/db.js');
+  const { closeRedis, redis, waitForRedis } = await import('./config/redis.js');
   try {
-    const { users, equipment } = await seed(prisma);
+    await connectDb();
+    const { users, equipment } = await seed();
     if (await waitForRedis()) await clearEquipmentCache(redis);
     console.log(
       `Seeded ${Object.keys(users).length} users, ${Object.keys(equipment).length} equipment items, ${LOANS.length} loans.`,
     );
     console.log(`Demo password for every account: ${DEMO_PASSWORD}`);
   } finally {
-    await prisma.$disconnect();
+    await disconnectDb();
     closeRedis();
   }
 }

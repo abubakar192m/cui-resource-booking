@@ -5,7 +5,7 @@ import {
   bearer,
   loanDates,
   loginAs,
-  prisma,
+  db,
   redis,
   resetDatabase,
   teardown,
@@ -40,7 +40,7 @@ describe('equipment caching (Redis)', () => {
 
   it('#6 after a staff update the next GET is a MISS and shows the new data', async () => {
     await request(app).get('/api/equipment?pageSize=50').set(bearer(student)).expect(200);
-    const ph = await prisma.equipment.findFirst({ where: { name: 'pH Meter' } });
+    const ph = await db.equipment({ name: 'pH Meter' });
 
     const put = await request(app)
       .put(`/api/equipment/${ph.id}`)
@@ -79,7 +79,7 @@ describe('equipment caching (Redis)', () => {
   });
 
   it('detail and categories are cached too', async () => {
-    const eq = await prisma.equipment.findFirst({ where: { name: 'Centrifuge' } });
+    const eq = await db.equipment({ name: 'Centrifuge' });
     await request(app).get(`/api/equipment/${eq.id}`).set(bearer(student));
     const detail = await request(app).get(`/api/equipment/${eq.id}`).set(bearer(student));
     expect(detail.headers['x-cache']).toBe('HIT');

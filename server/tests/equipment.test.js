@@ -6,7 +6,7 @@ import {
   createEquipment,
   loanDates,
   loginAs,
-  prisma,
+  db,
   resetDatabase,
   teardown,
 } from './helpers.js';
@@ -109,7 +109,7 @@ describe('equipment', () => {
   });
 
   it('#21 staff DELETE equipment with active loans returns 409 HAS_ACTIVE_LOANS', async () => {
-    const oscilloscope = await prisma.equipment.findFirst({ where: { name: 'Oscilloscope' } });
+    const oscilloscope = await db.equipment({ name: 'Oscilloscope' });
     const res = await request(app).delete(`/api/equipment/${oscilloscope.id}`).set(bearer(staff));
     expect(res.status).toBe(409);
     expect(res.body.code).toBe('HAS_ACTIVE_LOANS');

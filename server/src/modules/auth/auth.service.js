@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { env } from '../../config/env.js';
-import { prisma, TX_OPTIONS } from '../../config/prisma.js';
 import { signAccessToken } from '../../middleware/authenticate.js';
+import { RefreshToken, User } from '../../models/index.js';
 import { ApiError } from '../../utils/ApiError.js';
+import { isObjectId } from '../../utils/ids.js';
 import { toUserDto } from '../../utils/serializers.js';
 import { logActivity } from '../activity/activity.service.js';
 
@@ -14,12 +15,15 @@ const hashToken = (raw) =>
 
 const refreshExpiry = () => new Date(Date.now() + env.refreshTokenTtlDays * 24 * 60 * 60 * 1000);
 
-async function issueTokens(user, db = prisma) {
+async function issueTokens(user) {
   const refreshToken = crypto.randomBytes(64).toString('hex');
-  await db.refreshToken.create({
-    data: { tokenHash: hashToken(refreshToken), userId: user.id, expiresAt: refreshExpiry() },
+  await RefreshToken.create({
+    tokenHash: hashToken(refreshToken),
+    user: user._id,
+    expiresAt: refreshExpiry(),
   });
-  return { accessToken: signAccessToken(user), refreshToken, user: toUserDto(user) };
+  const id = String(user._id);
+  return { accessToken: signAccessToken({ id, role: user.role }), refreshToken, user: toUserDto(user) };
 }
 
 export async function register({ name, email, password }) {
@@ -30,25 +34,30 @@ export async function register({ name, email, password }) {
       `Email must end with ${env.allowedEmailDomain}`,
     );
   }
-  const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing) throw ApiError.conflict('EMAIL_TAKEN', 'An account with this email already exists');
+  if (await User.exists({ email })) {
+    throw ApiError.conflict('EMAIL_TAKEN', 'An account with this email already exists');
+  }
 
   const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
-  return prisma.$transaction(async (tx) => {
-    const user = await tx.user.create({ data: { name, email, passwordHash, role: 'STUDENT' } });
-    await logActivity(tx, {
-      actorId: user.id,
-      action: 'USER_REGISTERED',
-      entity: 'User',
-      entityId: user.id,
-      meta: { name: user.name },
-    });
-    return issueTokens(user, tx);
-  }, TX_OPTIONS);
+  // The unique index still catches two registrations racing past the check above.
+  const user = await User.create({ name, email, passwordHash, role: 'STUDENT' }).catch((err) => {
+    if (err.code === 11000) {
+      throw ApiError.conflict('EMAIL_TAKEN', 'An account with this email already exists');
+    }
+    throw err;
+  });
+  await logActivity({
+    actorId: user._id,
+    action: 'USER_REGISTERED',
+    entity: 'User',
+    entityId: user._id,
+    meta: { name: user.name },
+  });
+  return issueTokens(user);
 }
 
 export async function login({ email, password }) {
-  const user = await prisma.user.findUnique({ where: { email } });
+  const user = await User.findOne({ email }).lean();
   const valid = user && (await bcrypt.compare(password, user.passwordHash));
   if (!valid) throw ApiError.unauthorized('Invalid email or password', 'INVALID_CREDENTIALS');
   return issueTokens(user);
@@ -56,37 +65,28 @@ export async function login({ email, password }) {
 
 export async function refresh(rawToken) {
   if (!rawToken) throw ApiError.unauthorized('No refresh token', 'NO_REFRESH_TOKEN');
-  const tokenHash = hashToken(rawToken);
-
-  return prisma.$transaction(async (tx) => {
-    const stored = await tx.refreshToken.findUnique({
-      where: { tokenHash },
-      include: { user: true },
-    });
-    if (!stored || stored.revokedAt || stored.expiresAt < new Date()) {
-      throw ApiError.unauthorized('Session expired, please sign in again', 'INVALID_REFRESH_TOKEN');
-    }
-    const { count } = await tx.refreshToken.updateMany({
-      where: { id: stored.id, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
-    if (count === 0) {
-      throw ApiError.unauthorized('Session expired, please sign in again', 'INVALID_REFRESH_TOKEN');
-    }
-    return issueTokens(stored.user, tx);
-  }, TX_OPTIONS);
+  // Revoking in the same atomic update that finds the token means it can be used once only.
+  const stored = await RefreshToken.findOneAndUpdate(
+    { tokenHash: hashToken(rawToken), revokedAt: null, expiresAt: { $gt: new Date() } },
+    { $set: { revokedAt: new Date() } },
+  ).lean();
+  const user = stored && (await User.findById(stored.user).lean());
+  if (!user) {
+    throw ApiError.unauthorized('Session expired, please sign in again', 'INVALID_REFRESH_TOKEN');
+  }
+  return issueTokens(user);
 }
 
 export async function logout(rawToken) {
   if (!rawToken) return;
-  await prisma.refreshToken.updateMany({
-    where: { tokenHash: hashToken(rawToken), revokedAt: null },
-    data: { revokedAt: new Date() },
-  });
+  await RefreshToken.updateMany(
+    { tokenHash: hashToken(rawToken), revokedAt: null },
+    { $set: { revokedAt: new Date() } },
+  );
 }
 
 export async function me(userId) {
-  const user = await prisma.user.findUnique({ where: { id: userId } });
+  const user = isObjectId(userId) ? await User.findById(userId).lean() : null;
   if (!user) throw ApiError.unauthorized('User no longer exists');
   return toUserDto(user);
 }

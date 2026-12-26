@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { app, bearer, loginAs, prisma, resetDatabase, teardown } from './helpers.js';
+import { app, bearer, loginAs, db, resetDatabase, teardown } from './helpers.js';
 
 const refreshCookie = (res) =>
   (res.headers['set-cookie'] || []).find((c) => c.startsWith('rt='))?.split(';')[0];
@@ -18,7 +18,7 @@ describe('auth', () => {
     });
     expect(res.status).toBe(201);
     expect(res.body.data.user.role).toBe('student');
-    const stored = await prisma.user.findUnique({ where: { email: 'sneaky@cui.edu.pk' } });
+    const stored = await db.user({ email: 'sneaky@cui.edu.pk' });
     expect(stored.role).toBe('STUDENT');
   });
 
@@ -89,7 +89,7 @@ describe('auth', () => {
 
   it('#18 student PATCH /loans/:id/confirm returns 403', async () => {
     const token = await loginAs('student');
-    const loan = await prisma.loan.findFirst({ where: { status: 'PENDING' } });
+    const loan = await db.loan({ status: 'PENDING' });
     const res = await request(app).patch(`/api/loans/${loan.id}/confirm`).set(bearer(token));
     expect(res.status).toBe(403);
   });

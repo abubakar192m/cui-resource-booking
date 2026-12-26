@@ -1,20 +1,23 @@
-import { prisma } from '../../config/prisma.js';
+import mongoose from 'mongoose';
+import { ActivityLog, Equipment, Loan } from '../../models/index.js';
 import { toActivityDto, toLoanDto } from '../../utils/serializers.js';
 
 const LOW_STOCK_RATIO = 0.2;
 
 async function studentStats(userId) {
   const [grouped, availableEquipment, recentLoans] = await Promise.all([
-    prisma.loan.groupBy({ by: ['status'], where: { userId }, _count: { _all: true } }),
-    prisma.equipment.count({ where: { isActive: true, availableQuantity: { gt: 0 } } }),
-    prisma.loan.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      take: 5,
-      include: { equipment: { select: { id: true, name: true, category: true, imageUrl: true } } },
-    }),
+    Loan.aggregate([
+      { $match: { user: new mongoose.Types.ObjectId(userId) } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+    Equipment.countDocuments({ isActive: true, availableQuantity: { $gt: 0 } }),
+    Loan.find({ user: userId })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(5)
+      .populate('equipment', 'name category imageUrl')
+      .lean(),
   ]);
-  const count = (status) => grouped.find((g) => g.status === status)?._count._all ?? 0;
+  const count = (status) => grouped.find((g) => g._id === status)?.count ?? 0;
   return {
     role: 'student',
     activeLoans: count('CONFIRMED'),
@@ -26,28 +29,22 @@ async function studentStats(userId) {
 }
 
 async function staffStats(role) {
-  const [pendingApprovals, activeLoans, totalEquipment, lowStock, items, activity] =
+  const [pendingApprovals, activeLoans, totalEquipment, lowStockItems, items, activity] =
     await Promise.all([
-      prisma.loan.count({ where: { status: 'PENDING' } }),
-      prisma.loan.count({ where: { status: 'CONFIRMED' } }),
-      prisma.equipment.count({ where: { isActive: true } }),
-      prisma.$queryRaw`
-        SELECT COUNT(*)::int AS count FROM "Equipment"
-        WHERE "isActive" = true AND "availableQuantity" <= "totalQuantity" * ${LOW_STOCK_RATIO}`,
-      prisma.equipment.findMany({
-        where: { isActive: true },
-        select: { id: true, name: true, totalQuantity: true, availableQuantity: true },
+      Loan.countDocuments({ status: 'PENDING' }),
+      Loan.countDocuments({ status: 'CONFIRMED' }),
+      Equipment.countDocuments({ isActive: true }),
+      Equipment.countDocuments({
+        isActive: true,
+        $expr: { $lte: ['$availableQuantity', { $multiply: ['$totalQuantity', LOW_STOCK_RATIO] }] },
       }),
-      prisma.activityLog.findMany({
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-        include: { actor: { select: { id: true, name: true, role: true } } },
-      }),
+      Equipment.find({ isActive: true }, 'name totalQuantity availableQuantity').lean(),
+      ActivityLog.find().sort({ createdAt: -1, _id: -1 }).limit(10).populate('actor', 'name role').lean(),
     ]);
 
   const availability = items
     .map((i) => ({
-      id: i.id,
+      id: String(i._id),
       name: i.name,
       available: i.availableQuantity,
       onLoan: i.totalQuantity - i.availableQuantity,
@@ -60,7 +57,7 @@ async function staffStats(role) {
     role: role.toLowerCase(),
     pendingApprovals,
     activeLoans,
-    lowStockItems: lowStock[0]?.count ?? 0,
+    lowStockItems,
     totalEquipment,
     availability,
     recentActivity: activity.map(toActivityDto),

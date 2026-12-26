@@ -1,11 +1,22 @@
 import request from 'supertest';
-import { DEMO_PASSWORD, seed } from '../prisma/seed.js';
+import mongoose from 'mongoose';
 import { createApp } from '../src/app.js';
-import { prisma } from '../src/config/prisma.js';
+import { connectDb, disconnectDb } from '../src/config/db.js';
 import { closeRedis, redis, waitForRedis } from '../src/config/redis.js';
+import { ActivityLog, Equipment, Loan, User } from '../src/models/index.js';
+import { DEMO_PASSWORD, seed } from '../src/seed.js';
 
 export const app = createApp();
-export { prisma, redis };
+export const { Types } = mongoose;
+export { ActivityLog, Equipment, Loan, redis };
+
+// Plain-object lookups with an `id` string, for assertions.
+const withId = (doc) => doc && { ...doc, id: String(doc._id) };
+export const db = {
+  user: (filter) => User.findOne(filter).lean().then(withId),
+  equipment: (filter) => Equipment.findOne(filter).lean().then(withId),
+  loan: (filter) => Loan.findOne(filter).lean().then(withId),
+};
 
 export const EMAILS = {
   admin: 'admin@cui.edu.pk',
@@ -17,12 +28,13 @@ export const EMAILS = {
 
 export async function resetDatabase() {
   if (!(await waitForRedis(5000))) throw new Error('Redis must be running for the test suite');
+  await connectDb();
   await redis.flushDb();
-  return seed(prisma);
+  return seed();
 }
 
 export async function teardown() {
-  await prisma.$disconnect();
+  await disconnectDb();
   closeRedis();
 }
 
@@ -53,6 +65,6 @@ export async function createEquipment(staffToken, overrides = {}, target = app) 
 }
 
 export async function availableOf(equipmentId) {
-  const eq = await prisma.equipment.findUnique({ where: { id: equipmentId } });
+  const eq = await Equipment.findById(equipmentId).lean();
   return eq.availableQuantity;
 }

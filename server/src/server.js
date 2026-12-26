@@ -2,7 +2,7 @@ import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createApp } from './app.js';
 import { env } from './config/env.js';
-import { prisma } from './config/prisma.js';
+import { connectDb, disconnectDb } from './config/db.js';
 import { closeRedis, createPubSubClients, waitForRedis } from './config/redis.js';
 import { closeSocket, initSocket } from './realtime/socket.js';
 import { logger } from './utils/logger.js';
@@ -29,6 +29,7 @@ export async function buildServer() {
 }
 
 async function main() {
+  await connectDb();
   const { httpServer, close } = await buildServer();
   httpServer.listen(env.port, () => {
     logger.info(`API listening on http://localhost:${env.port}/api  (docs: /api/docs)`);
@@ -37,7 +38,7 @@ async function main() {
   const shutdown = async (signal) => {
     logger.info(`${signal} received, shutting down`);
     await close();
-    await prisma.$disconnect();
+    await disconnectDb();
     closeRedis();
     process.exit(0);
   };

@@ -7,7 +7,8 @@ import {
   createEquipment,
   loanDates,
   loginAs,
-  prisma,
+  ActivityLog,
+  db,
   resetDatabase,
   teardown,
 } from './helpers.js';
@@ -72,7 +73,7 @@ describe('loan engine', () => {
   });
 
   it('the loan always belongs to the authenticated student, whatever the body says', async () => {
-    const other = await prisma.user.findUnique({ where: { email: 'student2@cui.edu.pk' } });
+    const other = await db.user({ email: 'student2@cui.edu.pk' });
     const res = await request(app)
       .post(`/api/equipment/${equipment.id}/loans`)
       .set(bearer(student))
@@ -199,10 +200,7 @@ describe('loan engine', () => {
   });
 
   it('writes an activity log entry for every loan change', async () => {
-    const actions = await prisma.activityLog.findMany({
-      where: { entity: 'Loan' },
-      select: { action: true },
-    });
+    const actions = await ActivityLog.find({ entity: 'Loan' }, 'action').lean();
     const kinds = new Set(actions.map((a) => a.action));
     for (const action of ['LOAN_CREATED', 'LOAN_CONFIRMED', 'LOAN_COMPLETED', 'LOAN_CANCELLED']) {
       expect(kinds.has(action)).toBe(true);

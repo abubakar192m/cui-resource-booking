@@ -6,7 +6,7 @@ import express from 'express';
 import helmet from 'helmet';
 import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env.js';
-import { prisma } from './config/prisma.js';
+import { isDbUp } from './config/db.js';
 import { isRedisReady, redis } from './config/redis.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { requestLogger } from './middleware/requestLogger.js';
@@ -54,12 +54,7 @@ export function createApp() {
     '/api/health',
     asyncHandler(async (_req, res) => {
       const status = { instance: env.instanceId, db: 'down', redis: 'down' };
-      try {
-        await prisma.$queryRaw`SELECT 1`;
-        status.db = 'up';
-      } catch {
-        /* reported below */
-      }
+      if (await isDbUp()) status.db = 'up';
       try {
         if (isRedisReady() && (await redis.ping()) === 'PONG') status.redis = 'up';
       } catch {

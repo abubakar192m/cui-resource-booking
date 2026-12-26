@@ -31,7 +31,9 @@ export const env = {
   serverRoot,
   port: Number(process.env.PORT || 4000),
   clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
-  databaseUrl: isTest ? required('TEST_DATABASE_URL') : required('DATABASE_URL'),
+  mongoUri: isTest
+    ? required('TEST_MONGODB_URI', 'mongodb://localhost:27017/cui_booking_test')
+    : required('MONGODB_URI', isProd ? undefined : 'mongodb://localhost:27017/cui_booking'),
   redisUrl: isTest ? process.env.TEST_REDIS_URL || `${redisUrl.replace(/\/\d+$/, '')}/1` : redisUrl,
   jwtAccessSecret: secret('JWT_ACCESS_SECRET', 'dev_access_secret'),
   jwtRefreshSecret: secret('JWT_REFRESH_SECRET', 'dev_refresh_secret'),

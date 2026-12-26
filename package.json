@@ -9,9 +9,6 @@
   "scripts": {
     "dev": "npm run dev -w server",
     "start": "npm run start -w server",
-    "db:local": "node scripts/local-db.mjs",
-    "db:migrate": "npm run db:migrate -w server",
-    "db:deploy": "npm run db:deploy -w server",
     "db:seed": "npm run db:seed -w server",
     "test": "npm run test -w server",
     "lint": "npm run lint -w server",
@@ -20,7 +17,6 @@
     "lb:verify": "node loadbalancer/verify.mjs"
   },
   "devDependencies": {
-    "embedded-postgres": "16.15.0-beta.19",
     "prettier": "^3.6.2"
   },
   "engines": {

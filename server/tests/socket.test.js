@@ -2,7 +2,7 @@ import request from 'supertest';
 import { io as connect } from 'socket.io-client';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from '@jest/globals';
 import { buildServer } from '../src/server.js';
-import { bearer, loanDates, loginAs, prisma, resetDatabase, teardown } from './helpers.js';
+import { bearer, loanDates, loginAs, db, resetDatabase, teardown } from './helpers.js';
 
 const waitFor = (socket, event, timeout = 3000) =>
   new Promise((resolve, reject) => {
@@ -74,7 +74,7 @@ describe('realtime (Socket.IO)', () => {
     const studentB = await openConnected(tokenB);
     const staffSocket = await openConnected(staff);
 
-    const eq = await prisma.equipment.findFirst({ where: { name: 'Digital Multimeter' } });
+    const eq = await db.equipment({ name: 'Digital Multimeter' });
     const loan = await http
       .post(`/api/equipment/${eq.id}/loans`)
       .set(bearer(tokenA))
@@ -108,7 +108,7 @@ describe('realtime (Socket.IO)', () => {
     const studentA = await openConnected(tokenA);
     const studentB = await openConnected(tokenB);
 
-    const eq = await prisma.equipment.findFirst({ where: { name: 'Arduino Uno Kit' } });
+    const eq = await db.equipment({ name: 'Arduino Uno Kit' });
     const aGets = waitFor(studentA, 'availability:changed');
     const bGets = waitFor(studentB, 'availability:changed');
     const staffOnly = collect(studentB, 'loan:created', 800);
