@@ -60,12 +60,12 @@ describe('loan engine', () => {
   });
 
   it('validates quantity and dates', async () => {
-    expect((await requestLoan(student, equipment.id, 0)).status).toBe(400);
-    expect((await requestLoan(student, equipment.id, 51)).status).toBe(400);
-    expect((await requestLoan(student, equipment.id, 1, loanDates(-3, 2))).status).toBe(400);
-    expect((await requestLoan(student, equipment.id, 1, loanDates(1, 31))).status).toBe(400);
+    expect((await requestLoan(student, equipment.id, 0)).status).toBe(422);
+    expect((await requestLoan(student, equipment.id, 51)).status).toBe(422);
+    expect((await requestLoan(student, equipment.id, 1, loanDates(-3, 2))).status).toBe(422);
+    expect((await requestLoan(student, equipment.id, 1, loanDates(1, 31))).status).toBe(422);
     const reversed = { startDate: loanDates(5).startDate, endDate: loanDates(2).startDate };
-    expect((await requestLoan(student, equipment.id, 1, reversed)).status).toBe(400);
+    expect((await requestLoan(student, equipment.id, 1, reversed)).status).toBe(422);
   });
 
   it('staff cannot create loans (403)', async () => {

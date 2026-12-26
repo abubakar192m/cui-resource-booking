@@ -30,11 +30,11 @@ describe('auth', () => {
     expect(res.body.code).toBe('EMAIL_TAKEN');
   });
 
-  it('rejects short passwords with 400', async () => {
+  it('rejects short passwords with 422', async () => {
     const res = await request(app)
       .post('/api/auth/register')
       .send({ name: 'Shorty', email: 'short@cui.edu.pk', password: 'abc' });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(422);
     expect(res.body).toMatchObject({ success: false, code: 'VALIDATION_ERROR' });
   });
 

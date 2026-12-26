@@ -18,7 +18,7 @@ export function errorHandler(err, req, res, _next) {
   if (err.isJoi) {
     return send(
       res,
-      400,
+      422,
       'VALIDATION_ERROR',
       err.details[0]?.message || 'Invalid input',
       err.details.map((d) => ({ path: d.path.join('.'), message: d.message })),
@@ -32,7 +32,7 @@ export function errorHandler(err, req, res, _next) {
     const issues = Object.values(err.errors);
     return send(
       res,
-      400,
+      422,
       'VALIDATION_ERROR',
       issues[0]?.message || 'Invalid input',
       issues.map((i) => ({ path: i.path, message: i.message })),
