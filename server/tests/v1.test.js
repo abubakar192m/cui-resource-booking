@@ -198,8 +198,16 @@ describe('/api/v1 contract', () => {
       expect(backwards.status).toBe(422);
     });
 
+    it('quantity defaults to 1 when only the item is sent', async () => {
+      const kit = await db.equipment({ name: 'Hot Plate Stirrer' });
+      const res = await book(student1, { resourceId: kit.id });
+      expect(res.status).toBe(201);
+      expect(res.body.data.quantity).toBe(1);
+      expect(await availableOf(kit.id)).toBe(4);
+    });
+
     it('404 for an unknown resource', async () => {
-      const res = await book(student1, { resourceId: UNKNOWN_ID, quantity: 1 });
+      const res = await book(student1, { resourceId: UNKNOWN_ID });
       expect(res.status).toBe(404);
       expect(res.body.success).toBe(false);
     });

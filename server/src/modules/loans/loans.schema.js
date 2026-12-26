@@ -58,7 +58,7 @@ export const createLoanSchema = Joi.object({
 }).custom(checkLoan);
 
 // POST /api/v1/bookings: the item is in the body, and dates are optional
-// (today, and DEFAULT_LOAN_DAYS later), so a form can send just the item and a quantity.
+// (today, and DEFAULT_LOAN_DAYS later) and quantity defaults to 1, so a form can send just the item.
 export const createBookingSchema = Joi.object({
   resourceId: Joi.string().hex().length(24).required().messages({
     'any.required': 'Choose an item to borrow',
@@ -66,7 +66,7 @@ export const createBookingSchema = Joi.object({
     'string.hex': 'Resource id is invalid',
     'string.length': 'Resource id is invalid',
   }),
-  quantity,
+  quantity: quantity.optional().default(1),
   ...dates,
 })
   .rename('equipmentId', 'resourceId', { ignoreUndefined: true })
