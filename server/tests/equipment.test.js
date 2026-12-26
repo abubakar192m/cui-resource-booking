@@ -71,12 +71,12 @@ describe('equipment', () => {
     expect(available.body.data.find((e) => e.name === 'Thermal Camera')).toBeUndefined();
   });
 
-  it('rejects invalid input with 400', async () => {
+  it('rejects invalid input with 422', async () => {
     const res = await request(app)
       .post('/api/equipment')
       .set(bearer(staff))
       .send({ name: 'X', category: '', totalQuantity: -1 });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(422);
     expect(res.body.code).toBe('VALIDATION_ERROR');
   });
 
@@ -132,5 +132,41 @@ describe('equipment', () => {
       .set(bearer(student))
       .send({ quantity: 1, ...loanDates() });
     expect(loan.status).toBe(404);
+  });
+
+  it('malformed and unknown ids give 404, never 500', async () => {
+    for (const id of ['does-not-exist', 'abcdefabcdef', '000000000000000000000000', "'; drop"]) {
+      const res = await request(app).get(`/api/equipment/${encodeURIComponent(id)}`).set(bearer(student));
+      expect(res.status).toBe(404);
+      expect(typeof res.body.message).toBe('string');
+    }
+    const update = await request(app)
+      .put('/api/equipment/not-an-id')
+      .set(bearer(staff))
+      .send({ name: 'Ghost' });
+    expect(update.status).toBe(404);
+    const nested = await request(app).get('/api/equipment/not-an-id/loans').set(bearer(staff));
+    expect(nested.status).toBe(404);
+  });
+
+  it('search text is matched literally, not as a regular expression', async () => {
+    await createEquipment(staff, { name: 'Probe (x.*) Kit', category: 'Testing', totalQuantity: 1 });
+    const literal = await request(app)
+      .get('/api/equipment')
+      .query({ search: '(x.*)' })
+      .set(bearer(student));
+    expect(literal.status).toBe(200);
+    expect(literal.body.data.map((e) => e.name)).toEqual(['Probe (x.*) Kit']);
+    for (const search of ['.*z', '[', '(?', '\\']) {
+      const res = await request(app).get('/api/equipment').query({ search }).set(bearer(student));
+      expect(res.status).toBe(200);
+      expect(res.body.data).toHaveLength(0);
+    }
+  });
+
+  it('writes without a token get 401', async () => {
+    const res = await request(app).post('/api/equipment').send({ name: 'X', category: 'Y', totalQuantity: 1 });
+    expect(res.status).toBe(401);
+    expect(res.body.message).toBe('Authentication required');
   });
 });

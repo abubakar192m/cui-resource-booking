@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import {
   app,
   availableOf,
@@ -76,5 +76,33 @@ describe('concurrent loan requests', () => {
     await expect(
       Equipment.updateOne({ _id: eq.id }, { $set: { availableQuantity: 2 } }),
     ).rejects.toMatchObject({ code: 121 });
+  });
+
+  it('eight students race for the last unit → exactly one 201, seven 409 "Not enough units left"', async () => {
+    const eq = await createEquipment(staff, { name: 'Last Unit Item', totalQuantity: 1 });
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, i) => requestLoan(students[i % students.length], eq.id, 1)),
+    );
+    expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+    const rejected = results.filter((r) => r.status === 409);
+    expect(rejected).toHaveLength(7);
+    for (const r of rejected) expect(r.body.message).toBe('Not enough units left');
+    expect(await availableOf(eq.id)).toBe(0);
+    expect(await Loan.countDocuments({ equipment: eq.id })).toBe(1);
+  });
+
+  it('if saving the loan fails after the units were taken, the units are given back', async () => {
+    const eq = await createEquipment(staff, { name: 'Failing Insert Item', totalQuantity: 4 });
+    const spy = jest.spyOn(Loan, 'create').mockRejectedValueOnce(new Error('simulated write failure'));
+    try {
+      const res = await requestLoan(students[0], eq.id, 3);
+      expect(res.status).toBe(500);
+      expect(typeof res.body.message).toBe('string');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await availableOf(eq.id)).toBe(4);
+    expect(await Loan.countDocuments({ equipment: eq.id })).toBe(0);
+    expect((await requestLoan(students[0], eq.id, 4)).status).toBe(201);
   });
 });

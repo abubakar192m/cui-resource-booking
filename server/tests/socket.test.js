@@ -141,4 +141,27 @@ describe('realtime (Socket.IO)', () => {
     const err = await waitFor(socket, 'connect_error');
     expect(err.message).toBe('UNAUTHORIZED');
   });
+
+  it('a client cannot choose its own room: asking to join another user or staff does nothing', async () => {
+    const owner = await loginAs('student');
+    const other = await loginAs('student2');
+    const ownerId = (await http.get('/api/auth/me').set(bearer(owner))).body.data.id;
+    const spy = await openConnected(other);
+    // The server has no join handler; rooms come only from the verified token.
+    spy.emit('join', `user:${ownerId}`);
+    spy.emit('join', 'staff');
+    spy.emit('subscribe', { room: `user:${ownerId}` });
+
+    const eq = await db.equipment({ name: 'Oscilloscope' });
+    const created = collect(spy, 'loan:created', 800);
+    const updated = collect(spy, 'loan:updated', 800);
+    const loan = await http
+      .post(`/api/equipment/${eq.id}/loans`)
+      .set(bearer(owner))
+      .send({ quantity: 1, ...loanDates() });
+    expect(loan.status).toBe(201);
+    await http.patch(`/api/loans/${loan.body.data.id}/cancel`).set(bearer(owner));
+    expect(await created).toHaveLength(0);
+    expect(await updated).toHaveLength(0);
+  });
 });
