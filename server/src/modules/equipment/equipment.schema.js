@@ -1,55 +1,57 @@
-import { z } from 'zod';
-
-const boolFromQuery = z.preprocess(
-  (v) => (v === 'true' || v === true ? true : v === 'false' || v === false ? false : undefined),
-  z.boolean().optional(),
-);
-
-const emptyToNull = (v) => (v === undefined ? undefined : v || null);
-
-const optionalText = (max) =>
-  z.string().trim().max(max).nullable().optional().transform(emptyToNull);
+import { blankToNull, idParams, Joi, page } from '../../utils/joi.js';
 
 export const SORTS = ['name', '-name', 'category', 'newest'];
 
-export const idParams = z.object({ id: z.string().trim().min(1).max(64) });
+export { idParams };
 
-export const listQuery = z.object({
-  search: z.string().trim().max(100).optional(),
-  category: z.string().trim().max(60).optional(),
-  available: boolFromQuery,
-  includeInactive: boolFromQuery,
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(50).default(12),
-  sort: z.enum(SORTS).default('name'),
+export const listQuery = Joi.object({
+  search: Joi.string().trim().max(100).allow(''),
+  category: Joi.string().trim().max(60).allow(''),
+  available: Joi.boolean(),
+  includeInactive: Joi.boolean(),
+  page,
+  pageSize: Joi.number().integer().min(1).max(50).default(12),
+  sort: Joi.string()
+    .valid(...SORTS)
+    .default('name'),
 });
 
+const NULLABLE = ['description', 'location', 'imageUrl'];
+
 const fields = {
-  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(120),
-  description: optionalText(2000),
-  category: z.string().trim().min(2, 'Category is required').max(60),
-  location: optionalText(120),
-  imageUrl: z
-    .union([
-      z.string().trim().url('Image URL must be a valid URL').max(500),
-      z.literal(''),
-      z.null(),
-    ])
-    .optional()
-    .transform(emptyToNull),
-  totalQuantity: z.coerce.number().int().min(0, 'Quantity cannot be negative').max(10_000),
+  name: Joi.string()
+    .trim()
+    .min(2)
+    .max(120)
+    .messages({ 'string.min': 'Name must be at least 2 characters' }),
+  description: Joi.string().trim().max(2000).allow('', null),
+  category: Joi.string()
+    .trim()
+    .min(2)
+    .max(60)
+    .messages({ 'string.min': 'Category is required', 'string.empty': 'Category is required' }),
+  location: Joi.string().trim().max(120).allow('', null),
+  imageUrl: Joi.string()
+    .trim()
+    .uri()
+    .max(500)
+    .allow('', null)
+    .messages({ 'string.uri': 'Image URL must be a valid URL' }),
+  totalQuantity: Joi.number()
+    .integer()
+    .min(0)
+    .max(10_000)
+    .messages({ 'number.min': 'Quantity cannot be negative' }),
 };
 
-export const createEquipmentSchema = z.object(fields);
+export const createEquipmentSchema = Joi.object({
+  ...fields,
+  name: fields.name.required(),
+  category: fields.category.required(),
+  totalQuantity: fields.totalQuantity.required(),
+}).custom(blankToNull(NULLABLE));
 
-export const updateEquipmentSchema = z
-  .object({
-    ...fields,
-    name: fields.name.optional(),
-    category: fields.category.optional(),
-    totalQuantity: fields.totalQuantity.optional(),
-    isActive: z.boolean().optional(),
-  })
-  .refine((body) => Object.values(body).some((v) => v !== undefined), {
-    message: 'Provide at least one field to update',
-  });
+export const updateEquipmentSchema = Joi.object({ ...fields, isActive: Joi.boolean() })
+  .min(1)
+  .messages({ 'object.min': 'Provide at least one field to update' })
+  .custom(blankToNull(NULLABLE));

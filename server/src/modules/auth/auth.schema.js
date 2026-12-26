@@ -1,17 +1,31 @@
-import { z } from 'zod';
+import { Joi } from '../../utils/joi.js';
 
-const email = z.string().trim().toLowerCase().email('Enter a valid email address').max(120);
+const email = Joi.string()
+  .trim()
+  .lowercase()
+  .email({ tlds: { allow: false } })
+  .max(120)
+  .required()
+  .messages({ 'string.email': 'Enter a valid email address' });
 
-export const registerSchema = z.object({
-  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80),
+export const registerSchema = Joi.object({
+  name: Joi.string()
+    .trim()
+    .min(2)
+    .max(80)
+    .required()
+    .messages({ 'string.min': 'Name must be at least 2 characters' }),
   email,
-  password: z
-    .string()
-    .min(8, 'Password must be at least 8 characters')
-    .max(72, 'Password must be at most 72 characters'),
+  password: Joi.string().min(8).max(72).required().messages({
+    'string.min': 'Password must be at least 8 characters',
+    'string.max': 'Password must be at most 72 characters',
+  }),
 });
 
-export const loginSchema = z.object({
+export const loginSchema = Joi.object({
   email,
-  password: z.string().min(1, 'Password is required').max(72),
+  password: Joi.string()
+    .max(72)
+    .required()
+    .messages({ 'any.required': 'Password is required', 'string.empty': 'Password is required' }),
 });

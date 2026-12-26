@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { idParams, Joi, loanStatus, page } from '../../utils/joi.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const MAX_LOAN_DAYS = 30;
@@ -9,67 +9,37 @@ const startOfTodayUtc = () => {
   return d;
 };
 
-const statusParam = z
-  .enum([
-    'pending',
-    'confirmed',
-    'completed',
-    'cancelled',
-    'PENDING',
-    'CONFIRMED',
-    'COMPLETED',
-    'CANCELLED',
-  ])
-  .transform((s) => s.toUpperCase())
-  .optional();
+export { idParams };
 
-export const idParams = z.object({ id: z.string().trim().min(1).max(64) });
+export const statusQuery = Joi.object({ status: loanStatus });
 
-export const statusQuery = z.object({ status: statusParam });
-
-export const listLoansQuery = z.object({
-  status: statusParam,
-  search: z.string().trim().max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+export const listLoansQuery = Joi.object({
+  status: loanStatus,
+  search: Joi.string().trim().max(100).allow(''),
+  page,
+  pageSize: Joi.number().integer().min(1).max(100).default(20),
 });
 
-export const createLoanSchema = z
-  .object({
-    quantity: z.coerce
-      .number({ invalid_type_error: 'Quantity must be a number' })
-      .int('Quantity must be a whole number')
-      .min(1, 'Quantity must be at least 1')
-      .max(50, 'Quantity cannot exceed 50'),
-    startDate: z.coerce.date({ invalid_type_error: 'Start date is invalid' }),
-    endDate: z.coerce.date({ invalid_type_error: 'End date is invalid' }),
-    purpose: z
-      .string()
-      .trim()
-      .max(500)
-      .nullable()
-      .optional()
-      .transform((v) => v || null),
-  })
-  .superRefine((v, ctx) => {
-    if (v.startDate < startOfTodayUtc()) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['startDate'],
-        message: 'Start date cannot be in the past',
-      });
-    }
-    if (v.endDate <= v.startDate) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['endDate'],
-        message: 'End date must be after the start date',
-      });
-    } else if (v.endDate - v.startDate > MAX_LOAN_DAYS * DAY_MS) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['endDate'],
-        message: `A loan cannot be longer than ${MAX_LOAN_DAYS} days`,
-      });
-    }
-  });
+export const createLoanSchema = Joi.object({
+  quantity: Joi.number().integer().min(1).max(50).required().messages({
+    'number.base': 'Quantity must be a number',
+    'number.integer': 'Quantity must be a whole number',
+    'number.min': 'Quantity must be at least 1',
+    'number.max': 'Quantity cannot exceed 50',
+    'any.required': 'Quantity is required',
+  }),
+  startDate: Joi.date().required().messages({ 'date.base': 'Start date is invalid' }),
+  endDate: Joi.date().required().messages({ 'date.base': 'End date is invalid' }),
+  purpose: Joi.string().trim().max(500).allow('', null),
+}).custom((value, helpers) => {
+  if (value.startDate < startOfTodayUtc()) {
+    return helpers.message('Start date cannot be in the past');
+  }
+  if (value.endDate <= value.startDate) {
+    return helpers.message('End date must be after the start date');
+  }
+  if (value.endDate - value.startDate > MAX_LOAN_DAYS * DAY_MS) {
+    return helpers.message(`A loan cannot be longer than ${MAX_LOAN_DAYS} days`);
+  }
+  return { ...value, purpose: value.purpose || null };
+});

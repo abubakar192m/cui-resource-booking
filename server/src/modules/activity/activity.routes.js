@@ -1,15 +1,15 @@
 import { Router } from 'express';
-import { z } from 'zod';
 import { authenticate } from '../../middleware/authenticate.js';
 import { authorize } from '../../middleware/authorize.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
+import { Joi, page } from '../../utils/joi.js';
 import { ok } from '../../utils/serializers.js';
 import { listActivity } from './activity.service.js';
 
-const listQuery = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+const listQuery = Joi.object({
+  page,
+  pageSize: Joi.number().integer().min(1).max(100).default(20),
 });
 
 export const activityRouter = Router();

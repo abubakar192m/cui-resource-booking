@@ -1,5 +1,4 @@
 import { Prisma } from '@prisma/client';
-import { ZodError } from 'zod';
 import { ApiError } from '../utils/ApiError.js';
 import { logger } from '../utils/logger.js';
 
@@ -16,13 +15,13 @@ export function notFoundHandler(req, res) {
 export function errorHandler(err, req, res, _next) {
   if (err instanceof ApiError) return send(res, err.status, err.code, err.message, err.details);
 
-  if (err instanceof ZodError) {
+  if (err.isJoi) {
     return send(
       res,
       400,
       'VALIDATION_ERROR',
-      err.issues[0]?.message || 'Invalid input',
-      err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      err.details[0]?.message || 'Invalid input',
+      err.details.map((d) => ({ path: d.path.join('.'), message: d.message })),
     );
   }
 
