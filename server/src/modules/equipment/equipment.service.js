@@ -169,7 +169,9 @@ async function afterEquipmentChange(equipment, action) {
 }
 
 export async function createEquipment(data, actor) {
-  const equipment = (await Equipment.create({ ...data, availableQuantity: data.totalQuantity })).toObject();
+  const equipment = (
+    await Equipment.create({ ...data, availableQuantity: data.totalQuantity })
+  ).toObject();
   await logActivity({
     actorId: actor.id,
     action: 'EQUIPMENT_CREATED',
@@ -201,7 +203,11 @@ export async function updateEquipment(id, data, actor) {
 
   let equipment;
   if (totalQuantity === undefined) {
-    equipment = await Equipment.findByIdAndUpdate(id, { $set: fields }, { returnDocument: 'after' }).lean();
+    equipment = await Equipment.findByIdAndUpdate(
+      id,
+      { $set: fields },
+      { returnDocument: 'after' },
+    ).lean();
     if (!equipment) throw notFound();
   } else {
     equipment = await updateWithNewTotal(id, totalQuantity, fields);

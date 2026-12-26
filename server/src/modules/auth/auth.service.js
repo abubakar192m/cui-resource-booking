@@ -23,7 +23,11 @@ async function issueTokens(user) {
     expiresAt: refreshExpiry(),
   });
   const id = String(user._id);
-  return { accessToken: signAccessToken({ id, role: user.role }), refreshToken, user: toUserDto(user) };
+  return {
+    accessToken: signAccessToken({ id, role: user.role }),
+    refreshToken,
+    user: toUserDto(user),
+  };
 }
 
 export async function register({ name, email, password }) {

@@ -1,15 +1,6 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import {
-  app,
-  bearer,
-  loanDates,
-  loginAs,
-  db,
-  redis,
-  resetDatabase,
-  teardown,
-} from './helpers.js';
+import { app, bearer, loanDates, loginAs, db, redis, resetDatabase, teardown } from './helpers.js';
 
 describe('equipment caching (Redis)', () => {
   let student;

@@ -13,7 +13,9 @@ export default async function setup() {
   if (testUri === devUri) {
     throw new Error('TEST_MONGODB_URI must differ from MONGODB_URI — tests wipe the database');
   }
-  const conn = await mongoose.createConnection(testUri, { serverSelectionTimeoutMS: 5000 }).asPromise();
+  const conn = await mongoose
+    .createConnection(testUri, { serverSelectionTimeoutMS: 5000 })
+    .asPromise();
   await conn.dropDatabase();
   await conn.close();
 }

@@ -39,7 +39,11 @@ async function staffStats(role) {
         $expr: { $lte: ['$availableQuantity', { $multiply: ['$totalQuantity', LOW_STOCK_RATIO] }] },
       }),
       Equipment.find({ isActive: true }, 'name totalQuantity availableQuantity').lean(),
-      ActivityLog.find().sort({ createdAt: -1, _id: -1 }).limit(10).populate('actor', 'name role').lean(),
+      ActivityLog.find()
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(10)
+        .populate('actor', 'name role')
+        .lean(),
     ]);
 
   const availability = items

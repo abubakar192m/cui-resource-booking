@@ -1,5 +1,12 @@
 import mongoose from 'mongoose';
-import { COLLECTION_VALIDATORS, ActivityLog, Equipment, Loan, RefreshToken, User } from '../models/index.js';
+import {
+  COLLECTION_VALIDATORS,
+  ActivityLog,
+  Equipment,
+  Loan,
+  RefreshToken,
+  User,
+} from '../models/index.js';
 import { env } from './env.js';
 
 mongoose.set('strictQuery', true);
@@ -21,13 +28,18 @@ export async function connectDb(uri = env.mongoUri) {
 // Creates collections with their validators (or updates the validators) and builds indexes.
 export async function ensureSchema() {
   const db = mongoose.connection.db;
-  const existing = new Set((await db.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name));
+  const existing = new Set(
+    (await db.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name),
+  );
   for (const [name, validator] of Object.entries(COLLECTION_VALIDATORS)) {
     if (existing.has(name)) await db.command({ collMod: name, validator });
     else await db.createCollection(name, { validator });
   }
   for (const model of MODELS) {
-    if (!existing.has(model.collection.collectionName) && !COLLECTION_VALIDATORS[model.collection.collectionName]) {
+    if (
+      !existing.has(model.collection.collectionName) &&
+      !COLLECTION_VALIDATORS[model.collection.collectionName]
+    ) {
       await model.createCollection().catch((err) => {
         if (err.code !== NAMESPACE_EXISTS) throw err;
       });

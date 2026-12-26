@@ -61,7 +61,10 @@ export async function createLoan(equipmentId, { quantity, startDate, endDate, pu
   } catch (err) {
     // The units were taken but no loan exists: give them back before failing.
     await changeStock(equipmentId, quantity).catch((undoErr) =>
-      logger.error({ err: undoErr, equipmentId, quantity }, 'could not return units after failed loan'),
+      logger.error(
+        { err: undoErr, equipmentId, quantity },
+        'could not return units after failed loan',
+      ),
     );
     throw err;
   }

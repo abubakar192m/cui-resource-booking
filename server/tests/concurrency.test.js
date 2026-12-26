@@ -55,7 +55,9 @@ describe('concurrent loan requests', () => {
     expect(await availableOf(eq.id)).toBe(0);
 
     const [activeLoans] = await Loan.aggregate([
-      { $match: { equipment: new Types.ObjectId(eq.id), status: { $in: ['PENDING', 'CONFIRMED'] } } },
+      {
+        $match: { equipment: new Types.ObjectId(eq.id), status: { $in: ['PENDING', 'CONFIRMED'] } },
+      },
       { $group: { _id: null, quantity: { $sum: '$quantity' } } },
     ]);
     expect(activeLoans.quantity).toBe(5);

@@ -12,13 +12,10 @@
     "db:seed": "npm run db:seed -w server",
     "test": "npm run test -w server",
     "lint": "npm run lint -w server",
-    "format": "prettier --write .",
     "lb": "node loadbalancer/server.mjs",
     "lb:verify": "node loadbalancer/verify.mjs"
   },
-  "devDependencies": {
-    "prettier": "^3.6.2"
-  },
+  "devDependencies": {},
   "engines": {
     "node": ">=20"
   }

@@ -18,7 +18,10 @@ let lastErrorLog = 0;
 redis.on('error', (err) => {
   if (Date.now() - lastErrorLog > 30_000) {
     lastErrorLog = Date.now();
-    logger.warn({ err: err.code || err.message }, 'Redis unavailable; falling back to the database');
+    logger.warn(
+      { err: err.code || err.message },
+      'Redis unavailable; falling back to the database',
+    );
   }
 });
 redis.on('ready', () => logger.info('Redis connected'));
