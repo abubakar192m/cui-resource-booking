@@ -30,7 +30,7 @@ export const env = {
   isProd,
   serverRoot,
   port: Number(process.env.PORT || 4000),
-  clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
+  clientUrl: process.env.CLIENT_URL || 'http://localhost:3000',
   mongoUri: isTest
     ? required('TEST_MONGODB_URI', 'mongodb://localhost:27017/cui_booking_test')
     : required('MONGODB_URI', isProd ? undefined : 'mongodb://localhost:27017/cui_booking'),

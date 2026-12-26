@@ -4,9 +4,9 @@
 
 ```mermaid
 sequenceDiagram
-    participant B as Browser (React)
+    participant B as Client
     participant A as API
-    participant D as PostgreSQL
+    participant D as MongoDB
 
     B->>A: POST /auth/login {email, password}
     A->>D: find user, bcrypt.compare
@@ -16,7 +16,7 @@ sequenceDiagram
     B->>A: GET /api/… Authorization: Bearer <JWT>
     A-->>B: 401 (token expired)
     B->>A: POST /auth/refresh (cookie sent automatically)
-    A->>D: revoke old token (compare-and-set), store new one
+    A->>D: findOneAndUpdate(revokedAt: null → now), store new one
     A-->>B: new accessToken + rotated rt cookie
     B->>A: retry original request
 ```
@@ -27,9 +27,8 @@ sequenceDiagram
 | Refresh token | 64 random bytes, stored only as an HMAC-SHA256 hash, 7 days, **rotated** on every refresh, revoked on logout |
 | Cookie | `rt`, `HttpOnly`, `SameSite=Lax`, `Secure` in production, `Path=/api/auth` |
 | Passwords | bcrypt cost 10, minimum 8 characters |
-| Registration | Always creates `STUDENT`. A `role` in the body is stripped by Zod. Optional `ALLOWED_EMAIL_DOMAIN` (e.g. `.edu.pk`) |
+| Registration | Always creates `STUDENT`. A `role` in the body is stripped by Joi (`stripUnknown`). Optional `ALLOWED_EMAIL_DOMAIN` (e.g. `.edu.pk`) |
 | Brute force | `express-rate-limit`: 20 requests / 15 min / IP on `/auth/login` and `/auth/register` |
-| Client | Axios interceptor refreshes once on 401 and retries. Concurrent refreshes share one request. The session is restored on app load via `/auth/refresh` |
 
 ## RBAC matrix
 
@@ -61,4 +60,4 @@ This refines the design sheet: **students** view the catalogue and create, view 
 | Self-demotion | `users.service.js` rejects a role change on your own account |
 | Socket rooms | `realtime/socket.js` joins `user:{id}` and, for staff/admin, `staff`, based only on the verified JWT. No client-callable join handler exists |
 
-Hiding menu items in the React app (`RoleRoute`, sidebar filtering) is only cosmetic. Every rule above is enforced by the server and covered by tests #2, #11, #18, #20 and the auth suite.
+Any hiding of menu items in a frontend is only cosmetic. Every rule above is enforced by the server and covered by tests #2, #11, #18, #20 and the auth suite.

@@ -1,77 +1,99 @@
-# CUI ResourceHub — Campus Resource Booking Service (Variant 0)
+# CUI Campus Resource Booking Service (Variant 0)
 
-Staff publish bookable **lab equipment** (with a quantity). Students request **loans**. Staff approve and manage loans. Everyone sees availability live.
+Staff publish bookable **lab equipment** (with a quantity). Students request **loans**. Staff confirm and complete loans. Everyone sees availability change live.
 
 | Variant | Catalogue resource (A) | Booking resource (B) | Rule that returns 409 | Live event |
 |---|---|---|---|---|
 | **0** | Lab equipment (quantity) | Loan | **Not enough units left** | **`availability:changed`** |
 
-**Stack:** Node 20+, Express 4, Prisma + PostgreSQL 16, Redis 7 (ioredis), Socket.IO 4 + Redis adapter, JWT + refresh-cookie auth, Zod, Vitest + Supertest. The frontend uses React 18 + Vite, Tailwind + shadcn/ui (Radix), TanStack Query, React Router 6, framer-motion, sonner and recharts.
+**Stack:** Node.js 20+, Express 5, MongoDB with Mongoose, Redis (node-redis), Socket.IO with the Redis adapter, JWT access tokens with a rotating refresh cookie, bcrypt.js, Joi, Helmet, CORS, express-rate-limit, Pino, OpenAPI 3 with Swagger UI, Jest and Supertest, Docker Compose.
+
+This is the midterm backend. The final-term Next.js frontend will live in `web/`.
 
 ## Design documents
 
 | Deliverable | File |
 |---|---|
-| Application & infrastructure diagrams | [docs/architecture.md](docs/architecture.md) |
-| Data model (ERD + invariants + loan state machine) | [docs/data-model.md](docs/data-model.md) |
-| API contract sheet | [docs/api-contract.md](docs/api-contract.md) · Swagger UI at `/api/docs` |
-| Auth & RBAC matrix | [docs/rbac.md](docs/rbac.md) |
+| Application and infrastructure diagrams (Draw.io sources + exported images) | [docs/architecture.md](docs/architecture.md), [docs/diagrams/](docs/diagrams/) |
+| Data model (schemas, invariants, loan state machine) | [docs/data-model.md](docs/data-model.md) |
+| API contract sheet | [docs/api-contract.md](docs/api-contract.md) · Swagger UI at `/api/docs` · [server/openapi.json](server/openapi.json) |
+| Auth and RBAC matrix | [docs/rbac.md](docs/rbac.md) |
 | Real-time event catalogue | [docs/realtime-events.md](docs/realtime-events.md) |
 | Caching plan | [docs/caching-plan.md](docs/caching-plan.md) |
 
-## How the seven mandatory rules are met
+## How the seven rules are met
 
-| # | Rule | Where |
-|---|---|---|
-| 1 | Staff (and admin) do full CRUD on equipment; students only read it | `authorize('STAFF','ADMIN')` in `equipment.routes.js` · tests #2–#4 |
-| 2 | A student creates loans and reads or cancels only their own | `userId = req.user.id`; ownership check → 404 in `loans.service.js` · tests #11, #12 |
-| 3 | Staff list all loans and the loans of one item (nested URI) | `GET /api/loans`, `GET /api/equipment/:id/loans` · test #19 |
-| 4 | Loans only move forward | `loan.stateMachine.js` + compare-and-set update · tests #13–#17 |
-| 5 | Over-requesting returns 409 `Not enough units left` | Atomic conditional `UPDATE` + CHECK constraints · tests #8–#10 |
-| 6 | Browsing equipment is cached | Redis list/detail/category keys + separate stock hash, `X-Cache` header · tests #5, #6 |
-| 7 | Live pushes: own loan updates only; availability for everyone | Socket.IO rooms `user:{id}` / `staff` + broadcast · tests #22–#24 |
+| # | Rule | Where | Tests |
+|---|---|---|---|
+| 1 | Staff (and admin) have full CRUD on equipment; students only read it | `authorize('STAFF','ADMIN')` in `equipment.routes.js` | `equipment.test.js` #2–#4 |
+| 2 | A student creates loans and reads or cancels only their own | loan owner is always `req.user.id`; another student's loan answers 404 (`loans.service.js`) | `loans.test.js` #7, #11, #12 |
+| 3 | Staff list all loans, and the loans of one item through a nested URI | `GET /api/loans`, `GET /api/equipment/:id/loans` | `loans.test.js` #19 |
+| 4 | A loan moves forward only: pending → confirmed → completed, or cancelled | `loan.stateMachine.js` + an update that filters on the current status | `loans.test.js` #13–#17 |
+| 5 | Asking for more units than are available returns 409 "Not enough units left" | one atomic `findOneAndUpdate` with `availableQuantity: { $gte: qty }`, plus a collection validator | `loans.test.js` #8, `concurrency.test.js` (parallel races, last unit) |
+| 6 | Browsing equipment is cached in Redis and invalidated on every write that changes it | list/detail/category keys + a separate stock hash, `X-Cache` header | `cache.test.js` #5, #6, `redis-down.test.js` |
+| 7 | Loan changes are pushed live: own loan updates to the owner only; `availability:changed` to everyone | Socket.IO rooms `user:{id}` and `staff`, chosen by the server from the JWT | `socket.test.js` #22–#24 |
 
-## Setup
+## Setup from a clean clone
 
-Prerequisites: **Node.js 20+** and either **Docker** or the no-Docker fallback below.
+Prerequisites: **Node.js 20+** and **Docker Desktop** (running).
 
 ```bash
+git clone https://github.com/abubakar192m/cui-resource-booking.git
 cd cui-resource-booking
-cp .env.example server/.env        # defaults work for local development
-cp client/.env.example client/.env # optional; defaults use the Vite proxy
-
-docker compose up -d               # PostgreSQL 16 (cui_booking + cui_booking_test) and Redis 7
-npm install                        # installs root, server and client (npm workspaces)
-npm run db:migrate                 # prisma migrate dev (includes the CHECK-constraint migration)
-npm run db:seed                    # demo users, 14 equipment items, 11 loans
-npm run dev                        # API on :4000 and web app on :5173
+cp .env.example server/.env   # the defaults work for local development
+docker compose up -d          # MongoDB 8 on :27017 and Redis 7 on :6379
+npm install                   # root and server (npm workspaces)
+npm run db:seed               # demo users, 14 equipment items, 11 loans
+npm run dev                   # API on http://localhost:4000
 ```
 
-Open **http://localhost:5173**. API docs: **http://localhost:4000/api/docs**.
+API docs: **http://localhost:4000/api/docs**. Health: **http://localhost:4000/api/health**.
 
-### Without Docker
+**Port already taken?** If something else already listens on 27017 or 6379, start Compose with other host ports and use the same ports in `server/.env`:
 
 ```bash
-npm run db:local    # in its own terminal: real PostgreSQL 16 from npm binaries on :5432, data in ./.pgdata
+MONGO_PORT=27018 REDIS_PORT=6380 docker compose up -d
+# then in server/.env: MONGODB_URI=mongodb://localhost:27018/cui_booking
+#                      TEST_MONGODB_URI=mongodb://localhost:27018/cui_booking_test
+#                      REDIS_URL=redis://localhost:6380   TEST_REDIS_URL=redis://localhost:6380/1
 ```
 
-Redis must still be running locally on `:6379` (any version ≥ 3 works; the code avoids Redis-4+-only commands). If Redis is down, the API still works: caching is skipped and Socket.IO uses its in-memory adapter.
+(In PowerShell: `$env:MONGO_PORT=27018; docker compose up -d`.)
+
+### Environment variables (`server/.env`)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NODE_ENV` | `development` | `production` requires real JWT secrets and `MONGODB_URI` |
+| `PORT` | `4000` | API port |
+| `CLIENT_URL` | `http://localhost:3000` | Allowed CORS origin (the frontend) |
+| `MONGODB_URI` | `mongodb://localhost:27017/cui_booking` | Database |
+| `TEST_MONGODB_URI` | `mongodb://localhost:27017/cui_booking_test` | Test database; **dropped before every test run**, must differ from `MONGODB_URI` |
+| `REDIS_URL` | `redis://localhost:6379` | Cache, rate-limit counters, Socket.IO adapter |
+| `TEST_REDIS_URL` | `redis://localhost:6379/1` | Redis logical DB the tests may flush |
+| `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | dev placeholders | Signing secrets (required in production) |
+| `ACCESS_TOKEN_TTL` | `15m` | Access token lifetime |
+| `REFRESH_TOKEN_TTL_DAYS` | `7` | Refresh token lifetime |
+| `ALLOWED_EMAIL_DOMAIN` | empty | e.g. `.edu.pk` to restrict registration |
+| `AUTH_RATE_LIMIT` | `20` | Login/register requests per 15 minutes per IP |
+| `LOG_LEVEL` | `info` | Pino level (`silent` in tests) |
 
 ### Commands
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Server (nodemon) + client (Vite) together |
-| `npm test` | Server suite (real PostgreSQL test DB + Redis DB 1), then client component tests |
-| `npm run lint` | ESLint on both packages |
-| `npm run format` | Prettier |
-| `npm run build` | Production build of the client into `client/dist` |
-| `npm run dev:lb` | **Load-balanced mode:** load balancer on :4000 with 2 API instances (:4001, :4002) + client. Use `LB_INSTANCES=3` for more |
-| `npm run lb:verify` | With `dev:lb` running, checks round-robin, cross-instance Socket.IO events and the shared rate limit |
+| `npm run dev` | API with `node --watch` (JSON logs) |
+| `npm run dev:pretty -w server` | Same, with logs piped through `pino-pretty` (dev only) |
+| `npm start` | API without watching |
+| `npm run db:seed` | Wipes and reseeds the dev database, clears the equipment cache |
+| `npm test` | Jest + Supertest against the test database and Redis DB 1 (MongoDB and Redis must be running) |
+| `npm run lint` | ESLint |
+| `npm run lb` | **Load-balanced mode:** balancer on :4000 with 2 API instances (:4001, :4002). `LB_INSTANCES=3` for more |
+| `npm run lb:verify` | With `npm run lb` running: checks round-robin, cross-instance Socket.IO events and the shared rate limit |
 
 ## Demo accounts
 
-All accounts use the password **`Password123!`** (development seed only). The login page also has quick-fill buttons in dev mode.
+All accounts use the password **`Password123!`** (development seed only).
 
 | Role | Email |
 |---|---|
@@ -79,43 +101,42 @@ All accounts use the password **`Password123!`** (development seed only). The lo
 | Staff | `staff@cui.edu.pk`, `staff2@cui.edu.pk` |
 | Student | `student@cui.edu.pk`, `student2@cui.edu.pk`, `student3@cui.edu.pk` |
 
-## Demo script
+## Trying the rules by hand
 
-1. **Two browsers.** Sign in as `student@cui.edu.pk` in one window and `staff@cui.edu.pk` in another (use a private window for the second, because the refresh cookie is per browser profile). Both topbars show **● Live**.
-2. **Live request.** The student opens *Oscilloscope* and requests **2 units**. The staff window toasts "New loan request…", the *All Loans* pending badge increments, and the stock number drops **live** in every open catalogue, with a pulse.
-3. **Private updates.** Staff confirm the loan in *All Loans*. Only that student gets the toast "Your loan for Oscilloscope was confirmed ✅". A third browser signed in as `student2` gets nothing.
-4. **409 rule.** The student types a quantity larger than what is left and submits. An inline alert says **"Not enough units left — Only N units left"**, and the stepper limit updates.
-5. **Ownership.** Signed in as `student2`, open *My Loans*, open a loan, and paste its `/loans/<id>` URL into the first student's window. They get a **404 "Loan not found"** page.
-6. **Caching.** Open DevTools → Network, refresh the catalogue twice, and inspect `GET /api/equipment`. The response header shows `X-Cache: MISS`, then `X-Cache: HIT`. Edit an item as staff and the next load is a `MISS` with the new data.
+Use Swagger UI at `/api/docs` (Authorize with the `accessToken` from `POST /api/auth/login`) or any HTTP client.
+
+1. **409 rule.** Log in as `student@cui.edu.pk`, pick an item from `GET /api/equipment`, and `POST /api/equipment/{id}/loans` with a `quantity` larger than `availableQuantity`. The answer is `409 { "message": "Not enough units left", "code": "NOT_ENOUGH_UNITS" }`.
+2. **Ownership.** Log in as `student2@cui.edu.pk` and `GET /api/loans/{id}` for the first student's loan: **404 "Loan not found"**.
+3. **Forward only.** As staff, `PATCH /api/loans/{id}/confirm`, then `/complete`; a later `/cancel` returns **409 `INVALID_TRANSITION`**.
+4. **Caching.** Call `GET /api/equipment` twice: `X-Cache: MISS`, then `HIT`. After a staff `PUT /api/equipment/{id}` the next call is a `MISS` with the new data.
+5. **Live events.** Connect a Socket.IO client with `auth: { token }`; creating or cancelling a loan emits `availability:changed` to everyone and `loan:updated` only to the owner and staff.
 
 ## Load balancer demo
 
-1. Run `npm run dev:lb`, then open http://localhost:4000/lb/status to see the healthy instances.
-2. Refresh http://localhost:4000/api/health a few times. The `instance` field rotates api-1 → api-2 → …
-3. In the app, hover over **● Live** to see which instance holds your WebSocket. Put the student and staff windows on different instances: the live toasts still arrive (Redis adapter).
-4. Kill one instance, e.g. in PowerShell: `Stop-Process -Id (Get-NetTCPConnection -LocalPort 4002 -State Listen).OwningProcess`. Requests keep succeeding on the others, and the balancer restarts it within seconds.
+1. Run `npm run lb`, then open http://localhost:4000/lb/status to see the healthy instances.
+2. Call http://localhost:4000/api/health a few times. The `instance` field rotates api-1 → api-2 → …
+3. Kill one instance, e.g. in PowerShell: `Stop-Process -Id (Get-NetTCPConnection -LocalPort 4002 -State Listen).OwningProcess`. Requests keep succeeding on the others, and the balancer restarts it within seconds.
 
 ## Tests
 
 ```text
-server  6 files · 46 tests   auth, equipment, cache, loans, concurrency, socket (spec tests #1–#24 + extras)
-client  1 file  · 15 tests   LoanStatusBadge, StockBar, RoleRoute
+server  7 suites · 55 tests   auth, equipment, cache, loans, concurrency, socket, redis-down
 ```
 
-The concurrency tests fire parallel requests (`Promise.all`) at real PostgreSQL. With 5 units left, two requests for 3 each give exactly one 201 and one 409. Ten requests for 1 give exactly five successes, and stock never goes negative.
+The concurrency tests fire parallel requests (`Promise.all`) at real MongoDB. With 5 units left, two requests for 3 each give exactly one 201 and one 409. Ten requests for 1 give exactly five successes. Eight students racing for the last unit give exactly one 201 and seven 409s, and stock never goes negative.
 
 ## Project layout
 
 ```
-server/   Express API (src/modules/{auth,equipment,loans,users,dashboard,activity}, realtime/, middleware/)
-          prisma/ (schema, migrations incl. CHECK constraints, seed) · openapi.yaml · tests/
-client/   React app (pages/, components/{ui,layout,equipment,loans,dashboard}, hooks/, context/, lib/)
-docs/     Design deliverables (Mermaid diagrams)
-scripts/  local-db.mjs — PostgreSQL without Docker
+server/        Express API: src/modules/{auth,equipment,loans,users,dashboard,activity}, src/models,
+               src/realtime, src/middleware, src/seed.js · openapi.json · tests/
+loadbalancer/  Round-robin balancer for several API instances, and its checker
+docs/          Design deliverables (Draw.io sources in docs/diagrams, Mermaid in the .md files)
 ```
 
 ## Security notes
 
-* Access tokens live only in memory. The refresh token is an `HttpOnly`, `SameSite=Lax` cookie (`Secure` in production) scoped to `/api/auth`, stored hashed, and rotated on every use.
-* `helmet`, CORS restricted to `CLIENT_URL`, 100 kb JSON limit, rate-limited login and register, Zod validation on every input.
+* Access tokens are short-lived JWTs. The refresh token is an `HttpOnly`, `SameSite=Lax` cookie (`Secure` in production) scoped to `/api/auth`, stored only as a hash, and rotated on every use.
+* `helmet`, CORS restricted to `CLIENT_URL`, 100 kb JSON limit, rate-limited login and register, Joi validation with unknown fields stripped on every input.
+* Passwords, tokens, cookies and authorization headers are redacted from logs.
 * `.env` files are git-ignored. Production refuses to start without real JWT secrets.

@@ -1,95 +1,94 @@
 # Data Model
 
-The design sheet's model is **Student (1) — places — (\*) Booking (\*) — reserves — (1) Resource**. In the implementation the Student is a `User` with a `role`, the Booking is a `Loan`, and the Resource is `Equipment` with a quantity. Two supporting tables were added: refresh tokens and an activity log.
+MongoDB, accessed through Mongoose. The schemas live in [`server/src/models/index.js`](../server/src/models/index.js). Every document has an ObjectId `_id`; the API returns it as `id`. `createdAt` and `updatedAt` come from Mongoose `timestamps`.
 
 ```mermaid
 erDiagram
-    User ||--o{ Loan : "places"
-    Equipment ||--o{ Loan : "is reserved by"
-    User ||--o{ RefreshToken : "has"
-    User ||--o{ ActivityLog : "performs"
+    USER ||--o{ LOAN : "requests"
+    EQUIPMENT ||--o{ LOAN : "is lent in"
+    USER ||--o{ REFRESH_TOKEN : "has"
+    USER ||--o{ ACTIVITY_LOG : "performs"
 
-    User {
-        uuid id PK
+    USER {
+        ObjectId _id PK
         string name
-        string email UK
-        string passwordHash "bcrypt cost 10"
-        enum role "STUDENT | STAFF | ADMIN"
-        datetime createdAt
-        datetime updatedAt
+        string email "unique, lowercase"
+        string passwordHash "bcrypt"
+        string role "STUDENT | STAFF | ADMIN"
+        date createdAt
+        date updatedAt
     }
-
-    Equipment {
-        uuid id PK
+    EQUIPMENT {
+        ObjectId _id PK
         string name
         string description "nullable"
         string category "indexed"
         string location "nullable"
         string imageUrl "nullable"
-        int totalQuantity "CHECK >= 0"
-        int availableQuantity "CHECK 0..totalQuantity"
-        boolean isActive "soft delete"
-        datetime createdAt
-        datetime updatedAt
+        int totalQuantity ">= 0"
+        int availableQuantity "0..totalQuantity"
+        bool isActive "soft delete"
+        date createdAt
+        date updatedAt
     }
-
-    Loan {
-        uuid id PK
-        uuid userId FK "indexed"
-        uuid equipmentId FK "indexed"
-        int quantity "CHECK > 0"
-        enum status "PENDING | CONFIRMED | COMPLETED | CANCELLED (indexed)"
-        datetime startDate
-        datetime endDate "CHECK endDate > startDate"
+    LOAN {
+        ObjectId _id PK
+        ObjectId user FK "indexed with createdAt"
+        ObjectId equipment FK "indexed with status"
+        int quantity "> 0"
+        string status "PENDING | CONFIRMED | COMPLETED | CANCELLED"
+        date startDate
+        date endDate "> startDate"
         string purpose "nullable"
-        datetime createdAt
-        datetime updatedAt
+        date createdAt
+        date updatedAt
     }
-
-    RefreshToken {
-        uuid id PK
-        string tokenHash UK "HMAC-SHA256 of the raw token"
-        uuid userId FK "cascade delete"
-        datetime expiresAt
-        datetime revokedAt "nullable, set on rotation/logout"
-        datetime createdAt
+    REFRESH_TOKEN {
+        ObjectId _id PK
+        string tokenHash "unique, HMAC-SHA256"
+        ObjectId user FK
+        date expiresAt "TTL index"
+        date revokedAt "nullable"
     }
-
-    ActivityLog {
-        uuid id PK
-        uuid actorId FK
-        string action "LOAN_CREATED, LOAN_CONFIRMED, EQUIPMENT_UPDATED, ..."
+    ACTIVITY_LOG {
+        ObjectId _id PK
+        ObjectId actor FK
+        string action "LOAN_CREATED, LOAN_CONFIRMED, ..."
         string entity "Loan | Equipment | User"
         string entityId
-        json meta
-        datetime createdAt "indexed"
+        mixed meta
+        date createdAt "indexed"
     }
 ```
+
+References (`user`, `equipment`, `actor`) are ObjectIds resolved with `populate()` when a response needs names. Loans keep a reference rather than a copy of the equipment, so renaming an item shows everywhere at once.
 
 ## Invariants
 
 | Invariant | Enforced by |
 |---|---|
-| `0 ≤ availableQuantity ≤ totalQuantity` | CHECK constraint `equipment_avail_range`, plus the conditional `UPDATE … WHERE availableQuantity >= q` |
-| `totalQuantity ≥ 0` | CHECK `equipment_total_nonneg` |
-| `quantity > 0` | CHECK `loan_qty_pos`, plus Zod (1..50) |
-| `endDate > startDate` | CHECK `loan_dates`, plus Zod (start ≥ today, ≤ 30 days) |
-| `availableQuantity = totalQuantity − Σ quantity of PENDING/CONFIRMED loans` | Every stock change happens in the same transaction as the loan status change |
-| A loan releases units at most once | Compare-and-set `updateMany({ where: { id, status: current } })` |
+| `0 ≤ availableQuantity ≤ totalQuantity` | A **collection validator** (`$expr`) on `equipment`, created by `ensureSchema()` in [`config/db.js`](../server/src/config/db.js). MongoDB refuses any write that breaks it (error 121), like the old SQL CHECK constraint. Tested in `concurrency.test.js`. |
+| No overselling | `createLoan` takes units with one atomic `findOneAndUpdate({ _id, isActive: true, availableQuantity: { $gte: qty } }, { $inc: { availableQuantity: -qty } })`. No match on an existing item → **409 "Not enough units left"**. |
+| Units come back exactly once | Status changes run `findOneAndUpdate({ _id, status: <status read> }, …)`. Of two parallel cancels only one matches, and only that one gives the units back. |
+| No units lost if the loan insert fails | If `Loan.create` throws after the units were taken, the units are added back before the error is returned. |
+| Total cannot drop below units on loan | `updateEquipment` uses one conditional pipeline update: it matches only if `newTotal ≥ total − available`, and sets `available = newTotal − (total − available)` in the same step. Otherwise **409 `QUANTITY_BELOW_ON_LOAN`**. |
+| `quantity > 0`, `endDate > startDate` | Collection validator on `loans`, plus Joi (1..50, start ≥ today, at most 30 days). |
+| Email unique | Unique index on `users.email`. |
+| `availableQuantity = totalQuantity − Σ quantity of PENDING/CONFIRMED loans` | Holds because every stock change is one of the atomic updates above. `concurrency.test.js` checks it after parallel requests. |
 
-The CHECK constraints are in [`server/prisma/migrations/*_inventory_check_constraints/migration.sql`](../server/prisma/migrations), because Prisma's schema language cannot express them.
+No multi-document transactions are used, so the API works on a standalone MongoDB (Docker Compose) as well as on an Atlas replica set.
 
 ## Loan lifecycle
 
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDING: student requests (units reserved)
-    PENDING --> CONFIRMED: staff confirms (stock unchanged)
-    PENDING --> CANCELLED: owner / staff cancels (units released)
-    CONFIRMED --> COMPLETED: staff completes (units released)
-    CONFIRMED --> CANCELLED: owner / staff cancels (units released)
+    [*] --> PENDING: student creates (units taken)
+    PENDING --> CONFIRMED: staff confirm
+    PENDING --> CANCELLED: owner or staff cancel (units returned)
+    CONFIRMED --> COMPLETED: staff complete (units returned)
+    CONFIRMED --> CANCELLED: owner or staff cancel (units returned)
     COMPLETED --> [*]
     CANCELLED --> [*]
 ```
 
-Any other transition returns **409 `INVALID_TRANSITION`**.
+Any other change (backward, repeated or skipped) returns **409 `INVALID_TRANSITION`**. The table of allowed moves is in [`loan.stateMachine.js`](../server/src/modules/loans/loan.stateMachine.js).
