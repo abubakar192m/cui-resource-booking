@@ -1,10 +1,12 @@
 # Deployment
 
+**Live:** web https://cui-resource-booking.vercel.app · API https://cui-booking-api-production-4389c1e6.up.railway.app/health
+
 | Part | Host | Notes |
 |---|---|---|
-| Next.js app (`web/`) | Vercel | Calls the API from the server only (`API_BASE_URL`) |
-| Express API (`server/`) | Render web service (free) | [render.yaml](../render.yaml) Blueprint; health path `/health` |
-| Redis | Render Key Value (free) | Created by the same Blueprint; the API still works without it |
+| Next.js app (`web/`) | Vercel (Hobby) | Calls the API from the server only (`API_BASE_URL`) |
+| Express API (`server/`) | **Railway** (free trial, no card) | Section 2A. Render (section 2) asked for a payment card, so it was not used |
+| Redis | Railway Redis | Optional: without it the API reads MongoDB directly and `/health` shows `redis: down` |
 | MongoDB | MongoDB Atlas M0 (free) | Database `cui_booking` |
 
 Type every password, URI and secret straight into the dashboards. None of them goes into the repository.
@@ -19,7 +21,18 @@ Type every password, URI and secret straight into the dashboards. None of them g
 4. **Database → Connect → Drivers.** Copy the `mongodb+srv://...` string, fill in the password, and add the database name before the `?`:
    `mongodb+srv://<user>:<password>@<cluster>.mongodb.net/cui_booking?retryWrites=true&w=majority`
 
-## 2. Render (API and Redis)
+## 2A. Railway (API and Redis), used for the live site
+
+1. Sign in at https://railway.com with GitHub. New accounts get a trial credit without a card.
+2. **New Project → Deploy from GitHub repo →** `cui-resource-booking`.
+3. Service **Settings**: Root Directory and Build Command **empty** (Railway runs `npm ci` at the repo root, which installs the `server` workspace). **Custom Start Command** `cd server && node src/seed.js && node src/server.js`. Healthcheck Path `/health`. A start command typed into the *build* field makes the build run the server until it times out.
+4. Service **Variables** (Raw Editor): `NODE_ENV=production`, `TRUST_PROXY=1`, `PORT=4000`, `ALLOWED_EMAIL_DOMAIN=.edu.pk`, `CLIENT_URL` (the Vercel URL), `MONGODB_URI` (Atlas string), `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` (long random strings generated on your own machine).
+5. Optional Redis: **+ New → Database → Redis**, then on the API add `REDIS_URL=${{Redis.REDIS_URL}}` (a reference, so no password is copied).
+6. **Settings → Networking → Generate Domain**, port `4000`. Open `<domain>/health`.
+
+The Railway service does not sleep, so the live health check answers at once.
+
+## 2. Render (API and Redis), alternative
 
 1. Sign in at https://dashboard.render.com with GitHub and allow access to `cui-resource-booking`.
 2. **New → Blueprint**, pick the repository and branch `main`. Render reads `render.yaml` and lists two resources: `cui-booking-api` (web service) and `cui-booking-redis` (Key Value).
@@ -38,15 +51,15 @@ Type every password, URI and secret straight into the dashboards. None of them g
 
 | Variable | Value |
 |---|---|
-| `API_BASE_URL` | the Render URL, e.g. `https://cui-booking-api.onrender.com` (no trailing slash) |
+| `API_BASE_URL` | the API URL (Railway or Render), no trailing slash |
 | `AUTH_SECRET` | the output of `npx auth secret` or `openssl rand -base64 32`, run on your own machine |
-| `NEXT_PUBLIC_SOCKET_URL` | the same Render URL (live updates; optional) |
+| `NEXT_PUBLIC_SOCKET_URL` | the same API URL (live updates; optional) |
 
-4. **Deploy.** Then put the Vercel URL into Render's `CLIENT_URL` if you used a placeholder.
+4. **Deploy.** Then put the Vercel URL into the API's `CLIENT_URL` (Railway or Render) if you used a placeholder.
 
 The build runs even while the API is asleep: detail pages that could not be pre-rendered are built on their first visit (ISR).
 
-## Free plan sleep
+## Free plan sleep (Render only)
 
 Render's free web service sleeps after 15 minutes without traffic and takes about a minute to wake. While it sleeps, the live `/api/health` correctly returns **503** and the pages show their "service unavailable" message. **Open `https://<your-api>.onrender.com/health` a few minutes before submitting or being marked**, and wait until it answers.
 

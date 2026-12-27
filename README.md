@@ -4,7 +4,7 @@
 
 Staff publish bookable **lab equipment** (with a quantity). Students browse it, request **loans** and cancel their own. Staff confirm, complete or cancel loans. Asking for more units than are left is refused with **409 "Not enough units left"**.
 
-**Live app:** _Vercel URL goes here after deployment_ · **API:** _Render URL goes here_ (free plan: open `<api>/health` a minute before use, see [docs/DEPLOY.md](docs/DEPLOY.md)).
+**Live app (Vercel):** https://cui-resource-booking.vercel.app · **Health:** https://cui-resource-booking.vercel.app/api/health · **API (Railway):** https://cui-booking-api-production-4389c1e6.up.railway.app/health ([deployment steps](docs/DEPLOY.md), [live checks](evidence/live/checks.txt)).
 
 Muhammad AbuBakar · Reg. no. 28 · CSC337 Advanced Web Technologies, final term.
 
@@ -18,7 +18,7 @@ Muhammad AbuBakar · Reg. no. 28 · CSC337 Advanced Web Technologies, final term
 
 **Backend (`server/`):** Node.js 20+, Express 5, MongoDB with Mongoose, Redis (node-redis), Socket.IO with the Redis adapter, JWT access tokens with a rotating refresh cookie, bcrypt.js, Joi, Helmet, CORS, express-rate-limit, Pino, OpenAPI 3 with Swagger UI, Jest and Supertest, Docker Compose.
 
-Deployed on Render with MongoDB Atlas and Render Key Value. The API serves both the midterm routes (`/api/...`) and the final-exam contract (`/api/v1/...`, see [docs/api-contract.md](docs/api-contract.md)).
+Deployed: web on Vercel; API and Redis on Railway; MongoDB on Atlas (Render needed a payment card, so the API went to Railway, which is also on the course tool list; `render.yaml` is kept for anyone with a Render account). The API serves both the midterm routes (`/api/...`) and the final-exam contract (`/api/v1/...`, see [docs/api-contract.md](docs/api-contract.md)).
 
 ## Final exam: where each item is
 
@@ -35,7 +35,7 @@ Deployed on Render with MongoDB Atlas and Render Key Value. The API serves both 
 | Q3 test screenshot | | [evidence/tests.png](evidence/tests.png) |
 | Q4.1 `/api/health` 200 / 503 | `web/src/app/api/health/route.ts`, `server/src/app.js` (`/health`) | [evidence/health.txt](evidence/health.txt) |
 | Q4.2 Pino logs sharing one correlation id | `web/src/middleware.ts`, `web/src/lib/logger.ts`, `server/src/middleware/correlationId.js` | [evidence/logs.txt](evidence/logs.txt) |
-| Q4.3 Vercel deployment, API URL in Vercel settings | `render.yaml`, [docs/DEPLOY.md](docs/DEPLOY.md) | live URL above |
+| Q4.3 Vercel deployment, API URL in Vercel settings (`API_BASE_URL`, not committed) | [docs/DEPLOY.md](docs/DEPLOY.md) | https://cui-resource-booking.vercel.app, [evidence/live/](evidence/live/checks.txt) |
 
 A plain guide to the code, question by question: [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md).
 
@@ -70,7 +70,7 @@ Screens: [waitlist joined](evidence/screens/12-waitlist-joined.png) · [staff in
 |---|---|
 | Application and infrastructure diagrams (Draw.io sources + exported images) | [docs/architecture.md](docs/architecture.md), [docs/diagrams/](docs/diagrams/) |
 | Auth flow (Next.js, Auth.js, API) | [docs/diagrams/auth-flow.png](docs/diagrams/auth-flow.png), [docs/architecture.md](docs/architecture.md#auth-flow) |
-| Deployment (Atlas, Render, Vercel) | [docs/DEPLOY.md](docs/DEPLOY.md), [render.yaml](render.yaml) |
+| Deployment (Atlas, Railway, Vercel; Render alternative) | [docs/DEPLOY.md](docs/DEPLOY.md), [render.yaml](render.yaml) |
 | Rendering decisions (web) | [DECISIONS.md](DECISIONS.md) |
 | Data model (schemas, invariants, loan state machine) | [docs/data-model.md](docs/data-model.md) |
 | API contract sheet | [docs/api-contract.md](docs/api-contract.md) · Swagger UI at `/api/docs` · [server/openapi.json](server/openapi.json) |
@@ -142,8 +142,8 @@ MONGO_PORT=27018 REDIS_PORT=6380 docker compose up -d
 | `REFRESH_TOKEN_TTL_DAYS` | `7` | Refresh token lifetime |
 | `ALLOWED_EMAIL_DOMAIN` | empty | e.g. `.edu.pk` to restrict registration |
 | `AUTH_RATE_LIMIT` | `20` | Login/register requests per 15 minutes per account + IP |
-| `TRUST_PROXY` | `loopback` | Express `trust proxy`: `true`, `false`, a hop count such as `1`, or an address list. Set `1` behind Render/Vercel |
-| `METRICS_TOKEN` | empty | Empty: `GET /metrics` is open (local Prometheus). Set: it needs `Authorization: Bearer <token>` (Render generates one) |
+| `TRUST_PROXY` | `loopback` | Express `trust proxy`: `true`, `false`, a hop count such as `1`, or an address list. Set `1` behind Railway, Render or Vercel |
+| `METRICS_TOKEN` | empty | Empty: `GET /metrics` is open (local Prometheus). Set: it needs `Authorization: Bearer <token>` (set one on the host) |
 | `LOG_LEVEL` | `info` | Pino level (`silent` in tests) |
 
 ### Environment variables (`web/.env.local`, or Vercel project settings)

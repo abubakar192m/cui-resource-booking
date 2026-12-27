@@ -1,0 +1,38 @@
+# Live deployment checks (Vercel web app, Railway API, MongoDB Atlas, Railway Redis)
+# Recorded 2026-12-27T12:59:34Z. Cookie values masked; nothing else edited.
+
+$ curl -i -H "x-correlation-id: exam-28" https://cui-resource-booking.vercel.app/api/health
+HTTP/1.1 200 OK
+Cache-Control: no-store
+Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' wss://cui-booking-api-production-4389c1e6.up.railway.app https://cui-booking-api-production-4389c1e6.up.railway.app; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+Content-Type: application/json
+Date: Sun, 27 Dec 2026 12:59:40 GMT
+Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+Referrer-Policy: strict-origin-when-cross-origin
+Set-Cookie: __Host-authjs.csrf-token=<redacted>; Path=/; HttpOnly; Secure; SameSite=Lax
+Set-Cookie: __Secure-authjs.callback-url=<redacted>; Path=/; HttpOnly; Secure; SameSite=Lax
+Vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch
+X-Content-Type-Options: nosniff
+X-Correlation-Id: exam-28
+X-Frame-Options: DENY
+X-Matched-Path: /api/health
+X-Vercel-Cache: MISS
+Transfer-Encoding: chunked
+
+{"status":"healthy","uptime":357.9,"timestamp":"2026-12-27T12:59:40.457Z","dependencies":{"api":"up"}}
+
+
+$ curl -s https://cui-booking-api-production-4389c1e6.up.railway.app/health
+{"status":"healthy","uptime":498.2,"timestamp":"2026-12-27T12:59:41.865Z","dependencies":{"mongodb":"up","redis":"up"}}
+
+$ curl -s -o /dev/null -w '%{http_code} %{redirect_url}' <page>   (signed out)
+/ -> 200 
+/resources -> 200 
+/resources?q=camera -> 200 
+/login -> 200 
+/dashboard -> 307 https://cui-resource-booking.vercel.app/login?callbackUrl=%2Fdashboard
+/staff -> 307 https://cui-resource-booking.vercel.app/login?callbackUrl=%2Fstaff
+/no-such-page -> 404 
+
+$ curl -s https://cui-resource-booking.vercel.app/ | grep -o 'Muhammad AbuBakar'
+Muhammad AbuBakar

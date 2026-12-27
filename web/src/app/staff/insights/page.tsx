@@ -13,6 +13,7 @@ export const metadata: Metadata = { title: 'Insights' };
 // SSR on every request: the figures are live counts.
 export const dynamic = 'force-dynamic';
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;
 const WEEK = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
 
@@ -116,7 +117,7 @@ export default async function InsightsPage() {
                 <div
                   key={w.weekStart}
                   className="group relative flex h-full flex-1 items-end"
-                  title={`Week of ${WEEK.format(new Date(w.weekStart))}: ${w.requests} requests, ${w.units} units`}
+                  title={`Week of ${WEEK.format(new Date(w.weekStart))}: ${plural(w.requests, 'request')}, ${plural(w.units, 'unit')}`}
                 >
                   <div
                     className="w-full rounded-t bg-accent group-hover:bg-accent-strong"
@@ -134,7 +135,7 @@ export default async function InsightsPage() {
             </div>
             <figcaption className="text-sm text-muted">
               {weekMax > 0
-                ? `Busiest: week of ${WEEK.format(new Date(busiest.weekStart))} with ${busiest.requests} requests.`
+                ? `Busiest: week of ${WEEK.format(new Date(busiest.weekStart))} with ${plural(busiest.requests, 'request')}.`
                 : 'No requests in the last eight weeks.'}
             </figcaption>
           </figure>
@@ -186,7 +187,7 @@ export default async function InsightsPage() {
                   label={item.name}
                   value={item.loans}
                   max={topMax}
-                  text={`${item.loans} loan${item.loans === 1 ? '' : 's'} · ${item.units} units`}
+                  text={`${plural(item.loans, 'loan')} · ${plural(item.units, 'unit')}`}
                 />
               ))}
             </ol>
