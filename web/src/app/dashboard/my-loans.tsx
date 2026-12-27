@@ -8,6 +8,7 @@ import { requestJson } from '@/lib/http';
 import type { Loan } from '@/lib/types';
 import { LoanRequestForm } from './loan-request-form';
 import { MY_LOANS_KEY, STATUS_TEXT, type ListedLoan, type ResourceOption } from './loans-shared';
+import { MyWaitlist } from './waitlist';
 
 export type { ResourceOption } from './loans-shared';
 
@@ -29,8 +30,11 @@ export function MyLoans({
         </h2>
         <LoanList />
       </section>
-      <div id="new-loan" className="scroll-mt-6">
-        <LoanRequestForm resources={resources} initialResourceId={initialResourceId} />
+      <div className="flex flex-col gap-6">
+        <div id="new-loan" className="scroll-mt-6">
+          <LoanRequestForm resources={resources} initialResourceId={initialResourceId} />
+        </div>
+        <MyWaitlist />
       </div>
     </div>
   );
@@ -124,13 +128,28 @@ function LoanRow({ loan }: { loan: ListedLoan }) {
             {formatDate(loan.endDate)}
           </p>
         </div>
-        <span className="rounded-full border border-line px-2 py-0.5 text-sm">
-          {loan.saving ? 'Saving…' : STATUS_TEXT[loan.status]}
-        </span>
+        <div className="flex flex-wrap gap-2">
+          {loan.overdue && (
+            <span className="rounded-full border border-danger/40 bg-danger-soft px-2 py-0.5 text-sm font-medium text-danger">
+              Overdue: please return
+            </span>
+          )}
+          <span className="rounded-full border border-line px-2 py-0.5 text-sm">
+            {loan.saving ? 'Saving…' : STATUS_TEXT[loan.status]}
+          </span>
+        </div>
       </div>
       {loan.purpose && <p className="text-sm text-muted">{loan.purpose}</p>}
       {canCancel && (
-        <div>
+        <div className="flex flex-wrap gap-2">
+          {/* A plain link: the Route Handler answers with a .ics file the browser downloads. */}
+          <a
+            href={`/api/bookings/${loan.id}/calendar`}
+            download
+            className="rounded-md border border-line px-3 py-1 text-sm hover:bg-paper"
+          >
+            Add return date to calendar
+          </a>
           <button
             type="button"
             onClick={() => cancel.mutate()}

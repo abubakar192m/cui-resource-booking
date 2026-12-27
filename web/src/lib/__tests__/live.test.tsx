@@ -71,6 +71,36 @@ describe('live updates', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['bookings', 'mine'] });
   });
 
+  it('waitlist:available shows a notice that links to the request form, and refetches the waitlist', async () => {
+    const { invalidate } = renderLive('http://api.test');
+    await waitFor(() => expect(handlers['waitlist:available']).toBeDefined());
+    act(() =>
+      handlers['waitlist:available']({
+        equipmentId: 'eq1',
+        equipmentName: 'Thermal Camera',
+        quantity: 1,
+        availableQuantity: 1,
+        at: '2026-12-21T00:00:00.000Z',
+      }),
+    );
+    const notice = screen.getByTestId('live-notice');
+    expect(notice).toHaveTextContent('Thermal Camera is free again');
+    expect(screen.getByRole('link', { name: 'Request it now' })).toHaveAttribute('href', '/dashboard?resource=eq1#new-loan');
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['waitlist', 'mine'] });
+
+    act(() => screen.getByRole('button', { name: 'Dismiss' }).click());
+    expect(screen.queryByTestId('live-notice')).not.toBeInTheDocument();
+  });
+
+  it('loan:reminder shows an overdue notice', async () => {
+    renderLive('http://api.test');
+    await waitFor(() => expect(handlers['loan:reminder']).toBeDefined());
+    act(() =>
+      handlers['loan:reminder']({ loanId: 'l1', equipmentName: 'Oscilloscope', daysOverdue: 1, at: '2026-12-21T00:00:00.000Z' }),
+    );
+    expect(screen.getByTestId('live-notice')).toHaveTextContent('Oscilloscope is 1 day overdue');
+  });
+
   it('without a socket URL nothing connects and the rendered numbers stay', async () => {
     renderLive(undefined);
     await new Promise((r) => setTimeout(r, 20));

@@ -54,12 +54,20 @@ export default async function StaffPage({ searchParams }: { searchParams: Search
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-bold">Staff desk</h1>
-          <Link
-            href="/staff/equipment"
-            className="rounded-md border border-line bg-card px-3 py-1.5 text-sm font-medium hover:bg-paper"
-          >
-            Manage equipment
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/staff/insights"
+              className="rounded-md border border-line bg-card px-3 py-1.5 text-sm font-medium hover:bg-paper"
+            >
+              Insights
+            </Link>
+            <Link
+              href="/staff/equipment"
+              className="rounded-md border border-line bg-card px-3 py-1.5 text-sm font-medium hover:bg-paper"
+            >
+              Manage equipment
+            </Link>
+          </div>
         </div>
         <p className="text-muted">
           Every loan request. Confirm a request when the units are set aside, and mark it returned
@@ -101,6 +109,11 @@ export default async function StaffPage({ searchParams }: { searchParams: Search
                 {loan.purpose && <p className="text-sm text-muted">{loan.purpose}</p>}
                 <p className="text-sm">
                   Status: <strong>{STATUS_TEXT[loan.status]}</strong>
+                  {loan.overdue && (
+                    <span className="ml-2 rounded-full border border-danger/40 bg-danger-soft px-2 py-0.5 text-xs font-medium text-danger">
+                      Overdue
+                    </span>
+                  )}
                 </p>
               </div>
               <StatusControls loanId={loan.id} status={loan.status} />
