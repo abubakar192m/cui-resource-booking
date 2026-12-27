@@ -27,6 +27,9 @@ services:
         generateValue: true
       - key: JWT_REFRESH_SECRET
         generateValue: true
+      # /metrics then needs "Authorization: Bearer <token>" (Prometheus bearer_token).
+      - key: METRICS_TOKEN
+        generateValue: true
       - key: ALLOWED_EMAIL_DOMAIN
         value: .edu.pk
       - key: REDIS_URL

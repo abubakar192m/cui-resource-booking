@@ -1,0 +1,16 @@
+http_requests_total{method="POST",route="/api/v1/auth/login",status="200",service="api",instance_id="api-4000"} 1
+http_requests_total{method="GET",route="/api/v1/resources",status="200",service="api",instance_id="api-4000"} 182
+http_requests_total{method="GET",route="/api/v1/resources/:id",status="200",service="api",instance_id="api-4000"} 180
+http_requests_total{method="GET",route="/health",status="200",service="api",instance_id="api-4000"} 180
+http_requests_total{method="POST",route="/api/v1/bookings",status="409",service="api",instance_id="api-4000"} 12
+http_requests_total{method="POST",route="/api/v1/bookings",status="201",service="api",instance_id="api-4000"} 12
+http_requests_total{method="PATCH",route="/api/v1/bookings/:id/cancel",status="200",service="api",instance_id="api-4000"} 12
+http_requests_total{method="GET",route="/api/v1/resources/:id",status="404",service="api",instance_id="api-4000"} 12
+http_request_duration_seconds_count{service="api",instance_id="api-4000",method="POST",route="/api/v1/auth/login"} 1
+http_request_duration_seconds_count{service="api",instance_id="api-4000",method="GET",route="/api/v1/resources"} 182
+http_request_duration_seconds_count{service="api",instance_id="api-4000",method="GET",route="/api/v1/resources/:id"} 192
+http_request_duration_seconds_count{service="api",instance_id="api-4000",method="GET",route="/health"} 180
+http_request_duration_seconds_count{service="api",instance_id="api-4000",method="POST",route="/api/v1/bookings"} 24
+http_request_duration_seconds_count{service="api",instance_id="api-4000",method="PATCH",route="/api/v1/bookings/:id/cancel"} 12
+loan_requests_total{outcome="not_enough_units",service="api",instance_id="api-4000"} 12
+loan_requests_total{outcome="created",service="api",instance_id="api-4000"} 12

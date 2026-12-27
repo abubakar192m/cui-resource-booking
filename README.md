@@ -46,6 +46,7 @@ A plain guide to the code, question by question: [docs/WALKTHROUGH.md](docs/WALK
 | Live updates: stock changes for everyone, own loan changes for the student, socket opened with a 60 s ticket from a Next.js route (never the access token) | `web/src/lib/live.tsx`, `web/src/app/api/socket-ticket/route.ts`, `server/src/realtime/tickets.js` | `live.test.tsx`, `socket-ticket.test.ts`, `e2e/live.spec.ts`, `server/tests/socket.test.js` |
 | Staff equipment management at `/staff/equipment`: add, edit, remove; removing an item with pending or confirmed loans is refused (409), and so is a total below the units on loan | `web/src/app/staff/equipment/*`, `web/src/app/api/staff/equipment/**` | `equipment-manager.test.tsx`, `staff-equipment.test.ts`, `e2e/staff-equipment.spec.ts`, `server/tests/equipment.test.js` #21 |
 | Student cancel button with an optimistic update: the row shows "Cancelled" at once and rolls back with the API's message if refused | `web/src/app/dashboard/my-loans.tsx` | `cancel-loan.test.tsx`, `e2e/loan.spec.ts` |
+| Metrics: `GET /metrics` (prom-client: requests by route pattern and status, latency histogram, loans created vs "Not enough units left", process metrics). `docker compose --profile monitoring up -d` starts Prometheus (:9090) and Grafana (:3001) with the saved **CUI Booking API** dashboard | `server/src/metrics.js`, `monitoring/`, `docker-compose.yml` | `server/tests/metrics.test.js`; [evidence/metrics/](evidence/metrics/) |
 | GitHub Actions: API lint and tests, web lint, type check, tests and build, then Playwright, with MongoDB and Redis as service containers | [.github/workflows/ci.yml](.github/workflows/ci.yml) | every push; [evidence/ci-run.txt](evidence/ci-run.txt) |
 
 ## Design documents
@@ -127,6 +128,7 @@ MONGO_PORT=27018 REDIS_PORT=6380 docker compose up -d
 | `ALLOWED_EMAIL_DOMAIN` | empty | e.g. `.edu.pk` to restrict registration |
 | `AUTH_RATE_LIMIT` | `20` | Login/register requests per 15 minutes per account + IP |
 | `TRUST_PROXY` | `loopback` | Express `trust proxy`: `true`, `false`, a hop count such as `1`, or an address list. Set `1` behind Render/Vercel |
+| `METRICS_TOKEN` | empty | Empty: `GET /metrics` is open (local Prometheus). Set: it needs `Authorization: Bearer <token>` (Render generates one) |
 | `LOG_LEVEL` | `info` | Pino level (`silent` in tests) |
 
 ### Environment variables (`web/.env.local`, or Vercel project settings)

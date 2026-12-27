@@ -11,6 +11,7 @@ import { isRedisReady, redis } from './config/redis.js';
 import { correlationId } from './middleware/correlationId.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { requestLogger } from './middleware/requestLogger.js';
+import { metricsHandler, metricsMiddleware } from './metrics.js';
 import { activityRouter } from './modules/activity/activity.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes.js';
@@ -28,6 +29,7 @@ export function createApp() {
   app.disable('x-powered-by');
   // First, so every log line and error body of the request carries the id.
   app.use(correlationId);
+  app.use(metricsMiddleware);
 
   // Swagger UI ships inline bootstrapping, so it is mounted before the strict CSP.
   app.use(
@@ -53,6 +55,8 @@ export function createApp() {
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
   app.use(requestLogger);
+
+  app.get('/metrics', asyncHandler(metricsHandler));
 
   // Liveness for the hosting platform (Render health check path).
   app.get(
