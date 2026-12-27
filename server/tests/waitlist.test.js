@@ -15,6 +15,11 @@ const waitFor = (socket, event, timeout = 3000) =>
     });
   });
 
+const DAY_MS = 86_400_000;
+// Whole days late, counted up, as the API counts them (the seeded loan ends at 09:00 UTC, so the
+// number changes during the day; it is computed, never hard-coded).
+const lateDays = (endDate, at = Date.now()) => Math.ceil((at - new Date(endDate).getTime()) / DAY_MS);
+
 const collect = (socket, event, ms) =>
   new Promise((resolve) => {
     const received = [];
@@ -227,9 +232,10 @@ describe('waitlist and staff insights', () => {
       const data = res.body.data;
       expect(data.totals.overdue).toBe(1);
       expect(data.overdue).toHaveLength(1);
+      expect(data.overdue[0].daysOverdue).toBe(lateDays(data.overdue[0].endDate, Date.parse(data.generatedAt)));
+      expect(data.overdue[0].daysOverdue).toBeGreaterThanOrEqual(4);
       expect(data.overdue[0]).toMatchObject({
         overdue: true,
-        daysOverdue: 4,
         status: 'confirmed',
         equipment: { name: 'Hot Air Rework Station' },
         user: { email: 'student3@cui.edu.pk' },
@@ -270,11 +276,12 @@ describe('waitlist and staff insights', () => {
 
       const res = await http.post(`/api/v1/bookings/${overdue.id}/remind`).set(bearer(tokens.staff));
       expect(res.status).toBe(200);
-      expect(res.body.data).toMatchObject({ loanId: overdue.id, daysOverdue: 4 });
+      const days = lateDays(overdue.endDate, Date.parse(res.body.data.remindedAt));
+      expect(res.body.data).toMatchObject({ loanId: overdue.id, daysOverdue: days });
       expect(await reminder).toMatchObject({
         loanId: overdue.id,
         equipmentName: 'Hot Air Rework Station',
-        daysOverdue: 4,
+        daysOverdue: days,
       });
       expect(await otherEvents).toEqual([]);
     });

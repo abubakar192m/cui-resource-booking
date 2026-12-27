@@ -144,13 +144,14 @@ export async function getInsights(now = new Date()) {
 export async function remindOverdue(loanId, staff) {
   const loan = isObjectId(loanId) ? await Loan.findById(loanId).populate(POPULATE).lean() : null;
   if (!loan) throw ApiError.notFound('Loan not found');
-  if (!isOverdue(loan)) {
+  const now = Date.now();
+  if (!isOverdue(loan, now)) {
     throw ApiError.conflict('NOT_OVERDUE', 'Only a confirmed loan past its end date can be reminded', {
       status: loan.status.toLowerCase(),
       endDate: loan.endDate,
     });
   }
-  const days = daysOverdue(loan);
+  const days = daysOverdue(loan, now);
   realtime.loanReminder(String(loan.user._id), {
     loanId: String(loan._id),
     equipmentName: loan.equipment.name,
@@ -164,5 +165,5 @@ export async function remindOverdue(loanId, staff) {
     entityId: loan._id,
     meta: { equipmentName: loan.equipment.name, studentName: loan.user.name, daysOverdue: days },
   });
-  return { loanId: String(loan._id), daysOverdue: days, remindedAt: new Date().toISOString() };
+  return { loanId: String(loan._id), daysOverdue: days, remindedAt: new Date(now).toISOString() };
 }
