@@ -10,6 +10,7 @@ The web app is Next.js 15 (App Router). Server Components are the default; `'use
 | `/dashboard` | **Dynamic server page** (`ƒ`) with a Client Component inside | The content belongs to the signed-in student. The server page only frames it; the loan list and request form are a Client Component, because they use TanStack Query (loading, error, optimistic updates). |
 | `/login` | **Static** (`○`) with a Client Component form | The page itself is the same for everyone. Only the form needs state (pending, error message, `callbackUrl`). |
 | `/staff` | **SSR** (`ƒ`), staff only | Staff act on the current state of every loan, so it is rendered per request. The role is checked again on the server, not only in middleware. |
+| `/staff/equipment` | **SSR** (`ƒ`), staff only | Staff edit the live catalogue, so it is rendered per request; the role is checked again on the server. The add, edit and remove forms are one Client Component that calls `/api/staff/equipment` and then `router.refresh()`. |
 | `/forbidden` | **SSG** (`○`) | A fixed explanation for the wrong role. |
 | unknown URL | `not-found.tsx` (`○ /_not-found`), plus `resources/[id]/not-found.tsx` | Custom 404 with the site layout and footer. |
 | `/api/*` Route Handlers | **Dynamic** (`ƒ`) | They read the session cookie and forward to the API with the token, so they run per request on the server. The browser never sees the API token or URL. |

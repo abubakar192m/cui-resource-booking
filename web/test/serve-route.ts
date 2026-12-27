@@ -2,7 +2,7 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { NextRequest } from 'next/server';
 
-type Handler = (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
+type Handler<P> = (req: NextRequest, ctx: { params: Promise<P> }) => Promise<Response>;
 
 async function readBody(req: IncomingMessage): Promise<Buffer | undefined> {
   const chunks: Buffer[] = [];
@@ -10,7 +10,7 @@ async function readBody(req: IncomingMessage): Promise<Buffer | undefined> {
   return chunks.length ? Buffer.concat(chunks) : undefined;
 }
 
-export function serveRoute(handler: Handler, params: Record<string, string> = {}) {
+export function serveRoute<P extends Record<string, string>>(handler: Handler<P>, params: P = {} as P) {
   return createServer(async (req, res) => {
     const headers = new Headers();
     for (const [key, value] of Object.entries(req.headers)) {

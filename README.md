@@ -42,6 +42,7 @@ A plain guide to the code, question by question: [docs/WALKTHROUGH.md](docs/WALK
 | Extra | Where | Test |
 |---|---|---|
 | Live updates: stock changes for everyone, own loan changes for the student, socket opened with a 60 s ticket from a Next.js route (never the access token) | `web/src/lib/live.tsx`, `web/src/app/api/socket-ticket/route.ts`, `server/src/realtime/tickets.js` | `live.test.tsx`, `socket-ticket.test.ts`, `e2e/live.spec.ts`, `server/tests/socket.test.js` |
+| Staff equipment management at `/staff/equipment`: add, edit, remove; removing an item with pending or confirmed loans is refused (409), and so is a total below the units on loan | `web/src/app/staff/equipment/*`, `web/src/app/api/staff/equipment/**` | `equipment-manager.test.tsx`, `staff-equipment.test.ts`, `e2e/staff-equipment.spec.ts`, `server/tests/equipment.test.js` #21 |
 
 ## Design documents
 

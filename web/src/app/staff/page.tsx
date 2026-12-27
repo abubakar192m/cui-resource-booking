@@ -52,7 +52,15 @@ export default async function StaffPage({ searchParams }: { searchParams: Search
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-bold">Staff desk</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold">Staff desk</h1>
+          <Link
+            href="/staff/equipment"
+            className="rounded-md border border-line bg-card px-3 py-1.5 text-sm font-medium hover:bg-paper"
+          >
+            Manage equipment
+          </Link>
+        </div>
         <p className="text-muted">
           Every loan request. Confirm a request when the units are set aside, and mark it returned
           when they come back.
