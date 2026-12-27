@@ -86,11 +86,24 @@ function LoanRow({ loan }: { loan: ListedLoan }) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  // Optimistic: the row shows "Cancelled" at once; if the API refuses (e.g. staff completed the
+  // loan meanwhile, 409), the saved list comes back and the API's message appears in the row.
   const cancel = useMutation({
     mutationFn: () =>
       requestJson<{ data: Loan }>(`/api/bookings/${loan.id}/cancel`, { method: 'PATCH' }),
-    onMutate: () => setError(null),
-    onError: (err) => setError(err.message),
+    onMutate: async () => {
+      setError(null);
+      await queryClient.cancelQueries({ queryKey: MY_LOANS_KEY });
+      const previous = queryClient.getQueryData<ListedLoan[]>(MY_LOANS_KEY);
+      queryClient.setQueryData<ListedLoan[]>(MY_LOANS_KEY, (old = []) =>
+        old.map((l) => (l.id === loan.id ? { ...l, status: 'cancelled' } : l)),
+      );
+      return { previous };
+    },
+    onError: (err, _vars, context) => {
+      queryClient.setQueryData(MY_LOANS_KEY, context?.previous);
+      setError(err.message);
+    },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: MY_LOANS_KEY });
       router.refresh();
