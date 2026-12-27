@@ -1,10 +1,12 @@
 import { logger } from '../utils/logger.js';
 
-const SKIP = new Set(['/health', '/api/health']);
+const HEALTH = new Set(['/health', '/api/health']);
 
-// One JSON line per finished request.
+// One JSON line per finished request. Health checks are logged only when the caller sent its
+// own x-correlation-id (the web app does; the hosting platform's probe does not), so the probe
+// every few seconds does not flood the log.
 export function requestLogger(req, res, next) {
-  if (SKIP.has(req.path)) return next();
+  if (HEALTH.has(req.path) && !req.get('x-correlation-id')) return next();
   const start = process.hrtime.bigint();
   res.on('finish', () => {
     const durationMs = Number(process.hrtime.bigint() - start) / 1e6;
