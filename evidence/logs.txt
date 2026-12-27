@@ -1,0 +1,29 @@
+# Structured logs: one correlation id across the web app and the API
+# Production build (next build + next start on :3000), Express API (npm start on :4000).
+# Recorded 2026-12-27T00:28:09Z. Cookie values in the response are masked; nothing else is edited.
+
+## Command
+$ curl -i -H "x-correlation-id: exam-28" http://localhost:3000/api/health
+
+## Response
+HTTP/1.1 200 OK
+set-cookie: authjs.csrf-token=<redacted>; Path=/; HttpOnly; SameSite=Lax
+set-cookie: authjs.callback-url=<redacted>; Path=/; HttpOnly; SameSite=Lax
+x-correlation-id: exam-28
+vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch
+cache-control: no-store
+content-type: application/json
+Date: Sun, 27 Dec 2026 00:28:08 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"status":"healthy","uptime":53.4,"timestamp":"2026-12-27T00:28:08.458Z","dependencies":{"api":"up"}}
+
+
+## Web app log lines with this id (Pino, service "web": middleware, then the Route Handler's child logger)
+{"level":30,"time":"2026-12-27T00:28:08.441Z","service":"web","correlationId":"exam-28","method":"GET","path":"/api/health","msg":"request received"}
+{"level":30,"time":"2026-12-27T00:28:08.457Z","service":"web","correlationId":"exam-28","path":"/api/health","api":"up","msg":"health check"}
+
+## Express API log line with the same id (Pino, service "api")
+{"level":30,"time":"2026-12-27T00:28:08.456Z","service":"api","correlationId":"exam-28","method":"GET","path":"/health","status":200,"durationMs":4.8,"msg":"request completed"}
