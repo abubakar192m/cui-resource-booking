@@ -58,6 +58,8 @@ Big picture first:
    - `onSettled` invalidates the query, so the list is reloaded from the server.
 4. The Route Handler `POST /api/bookings` validates the body with Joi and forwards it to `POST /api/v1/bookings` with the token. It returns the API's status and message unchanged (`lib/route-helpers.ts` `errorResponse`).
 
+Every server-side call to the API goes through `apiFetch` in `lib/api.ts`, which is wrapped in an opossum circuit breaker. A 4xx (including the 409) is the API answering correctly and never trips it; only 5xx answers and no answer at all do.
+
 **Why:**
 
 - The optimistic row makes the form feel instant.
