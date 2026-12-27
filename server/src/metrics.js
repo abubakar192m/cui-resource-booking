@@ -33,12 +33,19 @@ export const loanRequests = new client.Counter({
 // req.baseUrl cannot be used: Express resets it when an error leaves the router (a 409 would
 // be counted as "/bookings"). The mount prefix is the URL minus as many trailing segments as
 // the route pattern has; every mount path in this app is static, so the prefix has no ids.
+// A route may list aliases (['/me', '/my']): the alias that matches the URL's tail is used.
+const partsOf = (pattern) => (pattern === '/' ? [] : pattern.split('/').slice(1));
+const tailMatches = (parts, segments) =>
+  parts.every((part, i) => part.startsWith(':') || part === segments[segments.length - parts.length + i]);
+
 export function routeOf(req) {
   if (!req.route) return 'unmatched';
-  const pattern = req.route.path === '/' ? '' : req.route.path;
   const segments = req.originalUrl.split('?')[0].replace(/\/+$/, '').split('/');
-  const own = pattern ? pattern.split('/').length - 1 : 0;
-  return `${segments.slice(0, segments.length - own).join('/')}${pattern}` || '/';
+  const patterns = [req.route.path].flat().map(String);
+  const pattern = patterns.find((p) => tailMatches(partsOf(p), segments)) ?? patterns[0];
+  const parts = partsOf(pattern);
+  const suffix = parts.length ? `/${parts.join('/')}` : '';
+  return `${segments.slice(0, segments.length - parts.length).join('/')}${suffix}` || '/';
 }
 
 export function metricsMiddleware(req, res, next) {

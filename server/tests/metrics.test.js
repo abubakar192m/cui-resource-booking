@@ -51,6 +51,15 @@ describe('GET /metrics (Prometheus)', () => {
     expect(diff('http_requests_total{method="POST",route="/api/v1/bookings",status="409"')).toBe(1);
   });
 
+  it('a route with aliases is labelled with the alias that was called', async () => {
+    const token = await loginAs('student');
+    await request(app).get('/api/loans/my').set(bearer(token)).expect(200);
+    await request(app).get('/api/loans/me').set(bearer(token)).expect(200);
+    const text = await scrape();
+    expect(text).toContain('route="/api/loans/my",status="200"');
+    expect(text).toContain('route="/api/loans/me",status="200"');
+  });
+
   it('with METRICS_TOKEN set, a Bearer token is required', async () => {
     process.env.METRICS_TOKEN = 'scrape-secret-for-test';
     await request(app).get('/metrics').expect(401);
