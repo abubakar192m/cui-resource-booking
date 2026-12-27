@@ -148,10 +148,15 @@ const ACTION = {
   CANCELLED: 'LOAN_CANCELLED',
 };
 
+// In production the Thermal Camera's only unit is lent out when the camera is first created,
+// so the live demo also has an item with 0 left (and the Quadcopter Drone Kit has exactly 1).
+const PRODUCTION_DEMO_LOANS = new Set(['Thermal Camera']);
+
 // Production never wipes: it only inserts users and items that are missing (safe to rerun).
 async function insertMissing(passwordHash) {
   let users = 0;
   let items = 0;
+  let loans = 0;
   for (const u of USERS) {
     const r = await User.updateOne(
       { username: u.username },
@@ -161,6 +166,8 @@ async function insertMissing(passwordHash) {
     users += r.upsertedCount;
   }
   for (const [name, category, total, location, description] of EQUIPMENT) {
+    const demoLoan = PRODUCTION_DEMO_LOANS.has(name) && LOANS.find((l) => l[1] === name);
+    const held = demoLoan ? demoLoan[2] : 0;
     const r = await Equipment.updateOne(
       { name },
       {
@@ -170,15 +177,30 @@ async function insertMissing(passwordHash) {
           location,
           description,
           totalQuantity: total,
-          availableQuantity: total,
+          availableQuantity: total - held,
           isActive: true,
         },
       },
       { upsert: true },
     );
     items += r.upsertedCount;
+    // Only in the run that created the item, so a rerun never adds a second loan.
+    if (r.upsertedCount && demoLoan) {
+      const [email, , quantity, status, startOffset, length, purpose] = demoLoan;
+      const student = await User.findOne({ email });
+      await Loan.create({
+        user: student._id,
+        equipment: r.upsertedId,
+        quantity,
+        status,
+        purpose,
+        startDate: daysFromNow(startOffset),
+        endDate: daysFromNow(startOffset + length),
+      });
+      loans += 1;
+    }
   }
-  return { users, items };
+  return { users, items, loans };
 }
 
 // mode 'reset' (development and tests): wipe and reseed, so every run ends in the same state.
@@ -280,7 +302,7 @@ async function main() {
     if (process.env.NODE_ENV === 'production') {
       const added = await seed({ mode: 'insert-missing' });
       console.log(
-        `Production seed (nothing deleted): added ${added.users} users and ${added.items} items.`,
+        `Production seed (nothing deleted): added ${added.users} users, ${added.items} items and ${added.loans} demo loans.`,
       );
     } else {
       const { users, equipment } = await seed();

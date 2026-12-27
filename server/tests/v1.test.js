@@ -2,6 +2,7 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { DEMO_PASSWORD, seed } from '../src/seed.js';
+import { User } from '../src/models/index.js';
 import { app, availableOf, bearer, db, Equipment, Loan, resetDatabase, teardown } from './helpers.js';
 
 const login = (body) => request(app).post('/api/v1/auth/login').send(body);
@@ -385,10 +386,22 @@ describe('/api/v1 contract', () => {
     it('insert-missing mode adds only what is missing and deletes nothing', async () => {
       await Equipment.deleteOne({ name: 'VR Headset' });
       const loans = await Loan.countDocuments();
-      expect(await seed({ mode: 'insert-missing' })).toEqual({ users: 0, items: 1 });
-      expect(await seed({ mode: 'insert-missing' })).toEqual({ users: 0, items: 0 });
+      expect(await seed({ mode: 'insert-missing' })).toEqual({ users: 0, items: 1, loans: 0 });
+      expect(await seed({ mode: 'insert-missing' })).toEqual({ users: 0, items: 0, loans: 0 });
       expect(await Equipment.countDocuments()).toBe(27);
       expect(await Loan.countDocuments()).toBe(loans);
+    });
+
+    it('insert-missing on an empty database gives one item with 0 left and one with 1', async () => {
+      await Promise.all([User.deleteMany({}), Equipment.deleteMany({}), Loan.deleteMany({})]);
+      expect(await seed({ mode: 'insert-missing' })).toEqual({ users: 8, items: 27, loans: 1 });
+      const camera = await Equipment.findOne({ name: 'Thermal Camera' }).lean();
+      const drone = await Equipment.findOne({ name: 'Quadcopter Drone Kit' }).lean();
+      expect(camera).toMatchObject({ totalQuantity: 1, availableQuantity: 0 });
+      expect(drone).toMatchObject({ totalQuantity: 1, availableQuantity: 1 });
+      expect(await Loan.countDocuments({ equipment: camera._id, status: 'CONFIRMED' })).toBe(1);
+      // A second run adds nothing.
+      expect(await seed({ mode: 'insert-missing' })).toEqual({ users: 0, items: 0, loans: 0 });
     });
   });
 });
