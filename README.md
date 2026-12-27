@@ -1,5 +1,7 @@
 # CUI Campus Resource Booking Service (Variant 0)
 
+[![CI](https://github.com/abubakar192m/cui-resource-booking/actions/workflows/ci.yml/badge.svg)](https://github.com/abubakar192m/cui-resource-booking/actions/workflows/ci.yml)
+
 Staff publish bookable **lab equipment** (with a quantity). Students browse it, request **loans** and cancel their own. Staff confirm, complete or cancel loans. Asking for more units than are left is refused with **409 "Not enough units left"**.
 
 **Live app:** _Vercel URL goes here after deployment_ · **API:** _Render URL goes here_ (free plan: open `<api>/health` a minute before use, see [docs/DEPLOY.md](docs/DEPLOY.md)).
@@ -44,6 +46,7 @@ A plain guide to the code, question by question: [docs/WALKTHROUGH.md](docs/WALK
 | Live updates: stock changes for everyone, own loan changes for the student, socket opened with a 60 s ticket from a Next.js route (never the access token) | `web/src/lib/live.tsx`, `web/src/app/api/socket-ticket/route.ts`, `server/src/realtime/tickets.js` | `live.test.tsx`, `socket-ticket.test.ts`, `e2e/live.spec.ts`, `server/tests/socket.test.js` |
 | Staff equipment management at `/staff/equipment`: add, edit, remove; removing an item with pending or confirmed loans is refused (409), and so is a total below the units on loan | `web/src/app/staff/equipment/*`, `web/src/app/api/staff/equipment/**` | `equipment-manager.test.tsx`, `staff-equipment.test.ts`, `e2e/staff-equipment.spec.ts`, `server/tests/equipment.test.js` #21 |
 | Student cancel button with an optimistic update: the row shows "Cancelled" at once and rolls back with the API's message if refused | `web/src/app/dashboard/my-loans.tsx` | `cancel-loan.test.tsx`, `e2e/loan.spec.ts` |
+| GitHub Actions: API lint and tests, web lint, type check, tests and build, then Playwright, with MongoDB and Redis as service containers | [.github/workflows/ci.yml](.github/workflows/ci.yml) | every push; [evidence/ci-run.txt](evidence/ci-run.txt) |
 
 ## Design documents
 

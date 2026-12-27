@@ -1,0 +1,40 @@
+# GitHub Actions run for commit 87ee77e (branch final-term), read from the public GitHub API on 2026-12-27T01:29:01Z
+# https://github.com/abubakar192m/cui-resource-booking/actions/runs/52037729916
+Web (lint, type check, tests, build): success (2026-12-27T01:24:51Z to 2026-12-27T01:25:31Z)
+  - Set up job: success
+  - Run actions/checkout@v4: success
+  - Run actions/setup-node@v4: success
+  - Run npm ci: success
+  - Run npm run lint: success
+  - Run npm run typecheck: success
+  - Run npm test: success
+  - Run npm run build: success
+  - Post Run actions/setup-node@v4: success
+  - Post Run actions/checkout@v4: success
+  - Complete job: success
+API (lint, tests): success (2026-12-27T01:24:52Z to 2026-12-27T01:25:46Z)
+  - Set up job: success
+  - Initialize containers: success
+  - Run actions/checkout@v4: success
+  - Run actions/setup-node@v4: success
+  - Run npm ci: success
+  - Run npm run lint -w server: success
+  - Run npm test -w server: success
+  - Post Run actions/setup-node@v4: success
+  - Post Run actions/checkout@v4: success
+  - Stop containers: success
+  - Complete job: success
+End-to-end (Playwright): success (2026-12-27T01:25:53Z to 2026-12-27T01:27:55Z)
+  - Set up job: success
+  - Initialize containers: success
+  - Run actions/checkout@v4: success
+  - Run actions/setup-node@v4: success
+  - Run npm ci: success
+  - Run npm ci --prefix web: success
+  - Run npx playwright install --with-deps chromium: success
+  - Run npm run test:e2e: success
+  - Run actions/upload-artifact@v4: skipped
+  - Post Run actions/setup-node@v4: success
+  - Post Run actions/checkout@v4: success
+  - Stop containers: success
+  - Complete job: success
