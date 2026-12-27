@@ -6,11 +6,11 @@ export function ResourceCard({ resource }: { resource: Resource }) {
   return (
     <li className="flex flex-col gap-3 rounded-lg border border-line bg-card p-4">
       <div className="flex items-start justify-between gap-3">
-        <h3 className="text-base font-semibold leading-snug">
+        <h2 className="text-base font-semibold leading-snug">
           <Link href={`/resources/${resource.id}`} className="hover:underline">
             {resource.name}
           </Link>
-        </h3>
+        </h2>
         <span className="shrink-0 rounded bg-paper px-2 py-0.5 text-xs text-muted">
           {resource.category}
         </span>

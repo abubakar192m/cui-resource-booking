@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { io, type Socket } from 'socket.io-client';
+import type { Socket } from 'socket.io-client';
 import { MY_LOANS_KEY } from '@/app/dashboard/loans-shared';
 
 export interface LiveStock {
@@ -64,47 +64,56 @@ export function LiveUpdatesProvider({ url, children }: { url?: string; children:
     if (!url || userKey === null) return;
     let retries = 0;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    const socket: Socket = io(url, {
-      // Called again on every reconnect, so each attempt gets a fresh 60 s ticket.
-      auth: (cb) => {
-        void fetchTicket().then((ticket) => cb(ticket ? { ticket } : {}));
-      },
-      transports: ['websocket'],
-      reconnectionAttempts: 5,
-    });
+    let socket: Socket | undefined;
+    let stopped = false;
 
-    const onLoanChange = () => {
-      void queryClient.invalidateQueries({ queryKey: MY_LOANS_KEY });
-      if (pathRef.current?.startsWith('/staff')) routerRef.current.refresh();
-    };
+    // Loaded only when live updates are on, so pages without them ship less JavaScript.
+    void import('socket.io-client').then(({ io }) => {
+      if (stopped) return;
+      const sock = io(url, {
+        // Called again on every reconnect, so each attempt gets a fresh 60 s ticket.
+        auth: (cb) => {
+          void fetchTicket().then((ticket) => cb(ticket ? { ticket } : {}));
+        },
+        transports: ['websocket'],
+        reconnectionAttempts: 5,
+      });
 
-    socket.on('connect', () => {
-      retries = 0;
-      setState((s) => ({ ...s, connected: true }));
+      const onLoanChange = () => {
+        void queryClient.invalidateQueries({ queryKey: MY_LOANS_KEY });
+        if (pathRef.current?.startsWith('/staff')) routerRef.current.refresh();
+      };
+
+      sock.on('connect', () => {
+        retries = 0;
+        setState((s) => ({ ...s, connected: true }));
+      });
+      sock.on('disconnect', () => setState((s) => ({ ...s, connected: false })));
+      // A refused handshake (e.g. the API was asleep when the ticket was asked for) is not retried
+      // by Socket.IO itself; try a few more times, then stay quiet.
+      sock.on('connect_error', () => {
+        setState((s) => ({ ...s, connected: false }));
+        if (!sock.active && retries < MAX_RETRIES) {
+          retries += 1;
+          retryTimer = setTimeout(() => sock.connect(), 5000 * retries);
+        }
+      });
+      sock.on('availability:changed', (e: AvailabilityEvent) => {
+        setState((s) => ({
+          ...s,
+          stock: { ...s.stock, [e.equipmentId]: { available: e.availableQuantity, total: e.totalQuantity } },
+        }));
+      });
+      sock.on('loan:updated', onLoanChange);
+      sock.on('loan:created', onLoanChange);
+      socket = sock;
     });
-    socket.on('disconnect', () => setState((s) => ({ ...s, connected: false })));
-    // A refused handshake (e.g. the API was asleep when the ticket was asked for) is not retried
-    // by Socket.IO itself; try a few more times, then stay quiet.
-    socket.on('connect_error', () => {
-      setState((s) => ({ ...s, connected: false }));
-      if (!socket.active && retries < MAX_RETRIES) {
-        retries += 1;
-        retryTimer = setTimeout(() => socket.connect(), 5000 * retries);
-      }
-    });
-    socket.on('availability:changed', (e: AvailabilityEvent) => {
-      setState((s) => ({
-        ...s,
-        stock: { ...s.stock, [e.equipmentId]: { available: e.availableQuantity, total: e.totalQuantity } },
-      }));
-    });
-    socket.on('loan:updated', onLoanChange);
-    socket.on('loan:created', onLoanChange);
 
     return () => {
+      stopped = true;
       clearTimeout(retryTimer);
-      socket.removeAllListeners();
-      socket.disconnect();
+      socket?.removeAllListeners();
+      socket?.disconnect();
     };
   }, [url, userKey, queryClient]);
 
