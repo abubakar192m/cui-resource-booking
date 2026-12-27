@@ -12,6 +12,7 @@ The web app is Next.js 15 (App Router). Server Components are the default; `'use
 | `/staff` | **SSR** (`ƒ`), staff only | Staff act on the current state of every loan, so it is rendered per request. The role is checked again on the server, not only in middleware. |
 | `/forbidden` | **SSG** (`○`) | A fixed explanation for the wrong role. |
 | unknown URL | `not-found.tsx` (`○ /_not-found`), plus `resources/[id]/not-found.tsx` | Custom 404 with the site layout and footer. |
+| `/api/*` Route Handlers | **Dynamic** (`ƒ`) | They read the session cookie and forward to the API with the token, so they run per request on the server. The browser never sees the API token or URL. |
 | first-render server failure | `pages/500.tsx` (`○ /500`) | When an ISR page fails while first generated (API down), Next.js serves its static 500 page. This one keeps the header, footer and a retry button, and nothing is cached, so the next request tries again. |
 
 ## Rules followed
@@ -31,32 +32,40 @@ The web app is Next.js 15 (App Router). Server Components are the default; `'use
 
 ## `next build` route table
 
+Final build (Next.js 15.5.31). The `ƒ /api/*` rows are the Route Handlers the browser calls; they forward to the Express API with the token from the session.
+
 ```text
 Route (app)                                   Size  First Load JS  Revalidate  Expire
 ┌ ○ /                                        173 B         106 kB
-├ ○ /_not-found                              127 B         103 kB
-├ ƒ /dashboard                               398 B         107 kB
+├ ○ /_not-found                              140 B         103 kB
+├ ƒ /api/auth/[...nextauth]                  140 B         103 kB
+├ ƒ /api/bookings                            140 B         103 kB
+├ ƒ /api/bookings/[id]/cancel                140 B         103 kB
+├ ƒ /api/health                              140 B         103 kB
+├ ƒ /api/staff/bookings                      140 B         103 kB
+├ ƒ /api/staff/bookings/[id]/status          140 B         103 kB
+├ ƒ /dashboard                             7.01 kB         119 kB
 ├ ○ /forbidden                               173 B         106 kB
-├ ○ /login                                   590 B         103 kB
+├ ○ /login                                 1.24 kB         107 kB
 ├ ƒ /resources                               161 B         106 kB
 ├ ● /resources/[id]                          173 B         106 kB          1m      1y
 ├   ├ /resources/6b304f6471ddd9c7cb79a233                                  1m      1y
 ├   ├ /resources/6b304f6471ddd9c7cb79a243                                  1m      1y
 ├   ├ /resources/6b304f6471ddd9c7cb79a22e                                  1m      1y
 ├   └ [+24 more paths]
-└ ƒ /staff                                   127 B         103 kB
+└ ƒ /staff                                 1.32 kB         108 kB
 + First Load JS shared by all               103 kB
   ├ chunks/255-7494a9ede854e6b1.js         46.6 kB
   ├ chunks/4bd1b696-c023c6e3521b1417.js    54.2 kB
   └ other shared chunks (total)            1.99 kB
 
 Route (pages)                                 Size  First Load JS
-┌   /_app                                      0 B          95 kB
-└ ○ /500 (1130 ms)                         4.44 kB        99.5 kB
-+ First Load JS shared by all              98.9 kB
+┌   /_app                                      0 B        95.1 kB
+└ ○ /500 (1207 ms)                         4.46 kB        99.6 kB
++ First Load JS shared by all              99.3 kB
   ├ chunks/framework-acd67e14855de5a2.js   57.7 kB
-  ├ chunks/main-a09207d538056c5b.js        35.3 kB
-  └ other shared chunks (total)            5.96 kB
+  ├ chunks/main-af4fe7f03faaf14a.js        35.4 kB
+  └ other shared chunks (total)            6.21 kB
 
 ○  (Static)   prerendered as static content
 ●  (SSG)      prerendered as static HTML (uses generateStaticParams)
