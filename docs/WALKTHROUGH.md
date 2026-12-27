@@ -157,3 +157,25 @@ Every server-side call to the API goes through `apiFetch` in `lib/api.ts`, which
 1. *"Why does the web health route return 503 and not 200 with `api: down`?"* So that uptime monitors and load balancers, which read only the status code, see the outage. See `route.ts` and the test `health.test.ts`.
 2. *"How do you follow one request across both services?"* Send `curl -H "x-correlation-id: exam-28" ...` and search both logs for `exam-28`. See `evidence/logs.txt`.
 3. *"Why is the live health sometimes 503?"* Render's free plan sleeps after 15 minutes; the first request wakes it in about a minute. That 503 is the honest answer while it sleeps (`docs/DEPLOY.md`, "Free plan sleep").
+
+---
+
+## Beyond the brief: waitlist, insights, reminders, calendar, Newman
+
+**Files:** `server/src/modules/waitlist/waitlist.service.js`, `server/src/modules/insights/insights.service.js`, `server/src/realtime/socket.js`, `web/src/app/dashboard/waitlist.tsx`, `web/src/lib/live.tsx`, `web/src/app/staff/insights/page.tsx`, `web/src/lib/ics.ts`, `postman/cui-booking.postman_collection.json`.
+
+**What happens:**
+
+1. A student asks for the Thermal Camera and gets **409 "Not enough units left"**. The form then offers **Join the waitlist**, which calls `POST /api/waitlist` → `POST /api/v1/waitlist`. The answer carries the place in line.
+2. When units come back (staff mark a loan returned, a loan is cancelled, or staff raise the total), `notifyWaiters` walks the queue oldest first and stops at the first student whose quantity does not fit. Each student told is marked with `findOneAndUpdate({ notifiedAt: null })`, so a student is told once even when two returns happen together.
+3. The API sends `waitlist:available` to that student's room only. `LiveUpdatesProvider` shows a notice on whatever page they are on, with a link straight to the request form.
+4. Staff open `/staff/insights`. One API call runs seven aggregation queries in parallel (`Promise.all`). Overdue loans have a **Remind** button that sends `loan:reminder` to the student.
+5. "Add return date to calendar" downloads an `.ics` file built by `web/src/lib/ics.ts`.
+6. In CI, Newman runs the Postman collection against a freshly seeded API.
+
+**Examiner questions:**
+
+1. *"Can a student with a small request jump the queue?"* No. The walk stops at the first entry that does not fit (test "strict first-come order" in `server/tests/waitlist.test.js`: one free unit does not reach the student behind someone waiting for two).
+2. *"Does the waitlist reserve the units?"* No, a notice is not a hold, so stock logic and the atomic 409 check stay exactly as they were. The student is told first and the place is kept for 24 h.
+3. *"How is the weekly chart calculated?"* `$dateTrunc` with `unit: 'week', startOfWeek: 'monday'` groups loans by week in MongoDB; the service fills in weeks with no loans so there are always eight bars. The test checks that the eight weeks add up to the total number of loans.
+

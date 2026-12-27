@@ -11,6 +11,7 @@ The web app is Next.js 15 (App Router). Server Components are the default; `'use
 | `/login` | **Static** (`○`) with a Client Component form | The page itself is the same for everyone. Only the form needs state (pending, error message, `callbackUrl`). |
 | `/staff` | **SSR** (`ƒ`), staff only | Staff act on the current state of every loan, so it is rendered per request. The role is checked again on the server, not only in middleware. |
 | `/staff/equipment` | **SSR** (`ƒ`), staff only | Staff edit the live catalogue, so it is rendered per request; the role is checked again on the server. The add, edit and remove forms are one Client Component that calls `/api/staff/equipment` and then `router.refresh()`. |
+| `/staff/insights` | **SSR** (`ƒ`), staff only, `cache: 'no-store'` | Live counts (overdue loans, units in use, waitlist demand) from MongoDB aggregation pipelines; a cached copy would hide a loan that just became overdue. Charts are plain HTML bars drawn on the server, so the page ships almost no JavaScript (1.06 kB); only the Remind button is a Client Component. |
 | `/forbidden` | **SSG** (`○`) | A fixed explanation for the wrong role. |
 | unknown URL | `not-found.tsx` (`○ /_not-found`), plus `resources/[id]/not-found.tsx` | Custom 404 with the site layout and footer. |
 | `/api/*` Route Handlers | **Dynamic** (`ƒ`) | They read the session cookie and forward to the API with the token, so they run per request on the server. The browser never sees the API token or URL. |
@@ -38,27 +39,32 @@ Final build (Next.js 15.5.31, after Phase 8). The `ƒ /api/*` rows are the Route
 ```text
 Route (app)                                   Size  First Load JS  Revalidate  Expire
 ┌ ○ /                                        171 B         106 kB
-├ ○ /_not-found                              146 B         103 kB
-├ ƒ /api/auth/[...nextauth]                  146 B         103 kB
-├ ƒ /api/bookings                            146 B         103 kB
-├ ƒ /api/bookings/[id]/cancel                146 B         103 kB
-├ ƒ /api/health                              146 B         103 kB
-├ ƒ /api/socket-ticket                       146 B         103 kB
-├ ƒ /api/staff/bookings                      146 B         103 kB
-├ ƒ /api/staff/bookings/[id]/status          146 B         103 kB
-├ ƒ /api/staff/equipment                     146 B         103 kB
-├ ƒ /api/staff/equipment/[id]                146 B         103 kB
-├ ƒ /dashboard                             7.81 kB         124 kB
+├ ○ /_not-found                              156 B         103 kB
+├ ƒ /api/auth/[...nextauth]                  156 B         103 kB
+├ ƒ /api/bookings                            156 B         103 kB
+├ ƒ /api/bookings/[id]/calendar              156 B         103 kB
+├ ƒ /api/bookings/[id]/cancel                156 B         103 kB
+├ ƒ /api/health                              156 B         103 kB
+├ ƒ /api/socket-ticket                       156 B         103 kB
+├ ƒ /api/staff/bookings                      156 B         103 kB
+├ ƒ /api/staff/bookings/[id]/remind          156 B         103 kB
+├ ƒ /api/staff/bookings/[id]/status          156 B         103 kB
+├ ƒ /api/staff/equipment                     156 B         103 kB
+├ ƒ /api/staff/equipment/[id]                156 B         103 kB
+├ ƒ /api/waitlist                            156 B         103 kB
+├ ƒ /api/waitlist/[resourceId]               156 B         103 kB
+├ ƒ /dashboard                             9.46 kB         125 kB
 ├ ○ /forbidden                               171 B         106 kB
 ├ ○ /login                                 1.18 kB         107 kB
-├ ƒ /resources                             1.81 kB         111 kB
-├ ● /resources/[id]                        1.81 kB         111 kB          1m      1y
-├   ├ /resources/6b304f6471ddd9c7cb79a233                                  1m      1y
-├   ├ /resources/6b304f6471ddd9c7cb79a243                                  1m      1y
-├   ├ /resources/6b304f6471ddd9c7cb79a22e                                  1m      1y
+├ ƒ /resources                             2.59 kB         112 kB
+├ ● /resources/[id]                        2.59 kB         112 kB          1m      1y
+├   ├ /resources/6b30cf7ee7ca03892311077c                                  1m      1y
+├   ├ /resources/6b30cf7ee7ca03892311078c                                  1m      1y
+├   ├ /resources/6b30cf7ee7ca038923110777                                  1m      1y
 ├   └ [+24 more paths]
 ├ ƒ /staff                                 1.34 kB         108 kB
-└ ƒ /staff/equipment                       2.65 kB         109 kB
+├ ƒ /staff/equipment                       2.65 kB         109 kB
+└ ƒ /staff/insights                        1.06 kB         107 kB
 + First Load JS shared by all               103 kB
   ├ chunks/255-7494a9ede854e6b1.js         46.6 kB
   ├ chunks/4bd1b696-c023c6e3521b1417.js    54.2 kB
@@ -66,11 +72,11 @@ Route (app)                                   Size  First Load JS  Revalidate  E
 
 Route (pages)                                 Size  First Load JS
 ┌   /_app                                      0 B        95.2 kB
-└ ○ /500 (2129 ms)                         7.46 kB         103 kB
-+ First Load JS shared by all              99.4 kB
+└ ○ /500 (2542 ms)                         7.47 kB         103 kB
++ First Load JS shared by all               100 kB
   ├ chunks/framework-acd67e14855de5a2.js   57.7 kB
   ├ chunks/main-af4fe7f03faaf14a.js        35.4 kB
-  └ other shared chunks (total)            6.33 kB
+  └ other shared chunks (total)            6.93 kB
 
 ○  (Static)   prerendered as static content
 ●  (SSG)      prerendered as static HTML (uses generateStaticParams)
