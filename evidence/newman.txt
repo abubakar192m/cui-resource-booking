@@ -1,0 +1,138 @@
+
+> server@1.0.0 test:api
+> npx --yes newman@6 run ../postman/cui-booking.postman_collection.json --env-var baseUrl=http://localhost:4100
+
+npm warn deprecated har-validator@5.1.5: this library is no longer supported
+npm warn deprecated uuid@3.4.0: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+npm warn deprecated uuid@8.3.2: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+npm warn deprecated @faker-js/faker@5.5.3: Please update to a newer version.
+newman
+
+CUI Resource Booking API
+
+□ Health
+└ GET /health is healthy
+  GET http://localhost:4100/health [200 OK, 1.26kB, 45ms]
+  √  answers with the correlation id it was sent
+  √  200 healthy with MongoDB up
+
+□ Auth
+└ Login student2
+  POST http://localhost:4100/api/v1/auth/login [200 OK, 1.62kB, 196ms]
+  √  answers with the correlation id it was sent
+  √  200 with an access token and the user
+
+└ Login staff1
+  POST http://localhost:4100/api/v1/auth/login [200 OK, 1.61kB, 251ms]
+  √  answers with the correlation id it was sent
+  √  200 as staff
+
+└ Login with a wrong password
+  POST http://localhost:4100/api/v1/auth/login [401 Unauthorized, 1.38kB, 104ms]
+  √  answers with the correlation id it was sent
+  √  401 INVALID_CREDENTIALS
+
+□ Resources
+└ Search for the Thermal Camera
+  GET http://localhost:4100/api/v1/resources?q=Thermal&limit=5 [200 OK, 1.57kB, 40ms]
+  √  answers with the correlation id it was sent
+  √  200, the camera has 0 of 1 left
+
+└ Unknown resource
+  GET http://localhost:4100/api/v1/resources/0123456789abcdef01234567 [404 Not Found, 1.28kB, 19ms]
+  √  answers with the correlation id it was sent
+  √  404 NOT_FOUND
+
+□ Bookings
+└ Book without signing in
+  POST http://localhost:4100/api/v1/bookings [401 Unauthorized, 1.29kB, 6ms]
+  √  answers with the correlation id it was sent
+  √  401
+
+└ Book with a bad quantity
+  POST http://localhost:4100/api/v1/bookings [422 Unprocessable Entity, 1.38kB, 18ms]
+  √  answers with the correlation id it was sent
+  √  422 with a readable message
+
+└ Book the camera that has no units left
+  POST http://localhost:4100/api/v1/bookings [409 Conflict, 1.34kB, 29ms]
+  √  answers with the correlation id it was sent
+  √  409 Not enough units left
+
+□ Waitlist
+└ Join the waitlist for the camera
+  POST http://localhost:4100/api/v1/waitlist [201 Created, 1.5kB, 38ms]
+  √  answers with the correlation id it was sent
+  √  201, first in line
+
+└ Join again keeps the place
+  POST http://localhost:4100/api/v1/waitlist [200 OK, 1.5kB, 15ms]
+  √  answers with the correlation id it was sent
+  √  200, still first
+
+└ My waitlist
+  GET http://localhost:4100/api/v1/waitlist/mine [200 OK, 1.5kB, 27ms]
+  √  answers with the correlation id it was sent
+  √  200 and lists the camera
+
+└ Staff cannot join a waitlist
+  POST http://localhost:4100/api/v1/waitlist [403 Forbidden, 1.31kB, 15ms]
+  √  answers with the correlation id it was sent
+  √  403
+
+└ Leave the waitlist
+  DELETE http://localhost:4100/api/v1/waitlist/6b30cf7ee7ca038923110780 [204 No Content, 1.04kB, 23ms]
+  √  answers with the correlation id it was sent
+  √  204
+
+└ Leave again
+  DELETE http://localhost:4100/api/v1/waitlist/6b30cf7ee7ca038923110780 [404 Not Found, 1.3kB, 19ms]
+  √  answers with the correlation id it was sent
+  √  404
+
+□ Insights
+└ Staff insights
+  GET http://localhost:4100/api/v1/insights [200 OK, 3.46kB, 32ms]
+  √  answers with the correlation id it was sent
+  √  200 with eight weeks and the overdue loan
+
+└ A student cannot read insights
+  GET http://localhost:4100/api/v1/insights [403 Forbidden, 1.31kB, 12ms]
+  √  answers with the correlation id it was sent
+  √  403
+
+└ Remind the overdue student
+  POST http://localhost:4100/api/v1/bookings/6b30cf7ee7ca0389231107ab/remind [200 OK, 1.26kB, 40ms]
+  √  answers with the correlation id it was sent
+  √  200 with the days overdue
+
+□ Realtime and GraphQL
+└ Guest socket ticket
+  POST http://localhost:4100/api/v1/socket-ticket [200 OK, 1.42kB, 7ms]
+  √  answers with the correlation id it was sent
+  √  200 with a 60 s ticket
+
+└ GraphQL equipment list
+  POST http://localhost:4100/graphql [200 OK, 1.47kB, 42ms]
+  √  answers with the correlation id it was sent
+  √  200 with a page of equipment and no errors
+
+┌─────────────────────────┬───────────────────┬──────────────────┐
+│                         │          executed │           failed │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│              iterations │                 1 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│                requests │                20 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│            test-scripts │                40 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│      prerequest-scripts │                 0 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│              assertions │                40 │                0 │
+├─────────────────────────┴───────────────────┴──────────────────┤
+│ total run duration: 3s                                         │
+├────────────────────────────────────────────────────────────────┤
+│ total data received: 6.68kB (approx)                           │
+├────────────────────────────────────────────────────────────────┤
+│ average response time: 48ms [min: 6ms, max: 251ms, s.d.: 62ms] │
+└────────────────────────────────────────────────────────────────┘
