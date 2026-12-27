@@ -23,6 +23,11 @@ Two sets of routes share the same controllers and services: the **final-exam con
 | GET | /api/v1/bookings | staff, admin | `?status=&search=&page=&pageSize=` | 200 (everyone's) | 401, 403 |
 | PATCH | /api/v1/bookings/:id/status | staff, admin | `{status}` (`pending`, `confirmed`, `completed`, `cancelled`, any case) | 200 | 401, 403, 404, **409 `INVALID_TRANSITION`**, 422 |
 | PATCH | /api/v1/bookings/:id/cancel | owner, staff, admin | — | 200 | 401, 404 (another student's booking), 409 |
+| POST | /api/v1/waitlist | student | `{resourceId, quantity?=1}` | 201 joined, 200 already waiting (quantity updated, place kept); body has `position` | 401, 403, 404, **409 `UNITS_AVAILABLE`** (units are free: book instead), **409 `MORE_THAN_TOTAL`**, 422 |
+| GET | /api/v1/waitlist/mine | student | — | 200 entries with `position` and `notifiedAt` | 401, 403 |
+| DELETE | /api/v1/waitlist/:resourceId | student | — | 204 | 401, 403, 404 (not waiting), 422 |
+| GET | /api/v1/insights | staff, admin | — | 200 `{totals, utilization, categories, topItems, weekly[8], overdue, waitlist}` | 401, 403 |
+| POST | /api/v1/bookings/:id/remind | staff, admin | — | 200 `{loanId, daysOverdue, remindedAt}`; sends `loan:reminder` | 401, 403, 404, **409 `NOT_OVERDUE`** |
 | GET | /health | public | — | 200 `{status:"healthy",uptime,timestamp,dependencies:{mongodb,redis}}` | 503 `status:"unhealthy"` (MongoDB down) |
 
 * **`limit`** defaults to 12; values above **50** are reduced to 50 (not rejected). A page past the end returns `data: []` with the correct `meta`.
@@ -31,6 +36,8 @@ Two sets of routes share the same controllers and services: the **final-exam con
 * **"Staff only"** also admits admin, since an admin holds every staff permission.
 * `/bookings/mine` is declared before the `/bookings/:id/...` routes.
 * **GraphQL (read-only).** `POST /graphql` (Apollo Server) serves `equipmentList`, `equipment(id)` and `categories` from the same service and cache as `GET /api/v1/resources`. There are no mutations. GET requests need Apollo's preflight header (CSRF protection). An unknown id gives `null`; a bad `page` or `limit` gives a `BAD_USER_INPUT` error.
+* **Waitlist order.** The queue is first come, first served (`createdAt`, then `_id`). When units come back the API walks the queue from the front, setting units aside for each entry, and stops at the first entry that does not fit. A notice is not a reservation: the units stay free for anyone, and a notified student keeps their claim for 24 hours. Requesting a loan for the item removes the entry.
+* **Overdue.** Every loan body has `overdue: true|false` (confirmed and past `endDate`). The demo data has one overdue loan (Hot Air Rework Station, student3).
 * **Socket ticket.** `POST /api/v1/socket-ticket` returns a 60-second ticket for the Socket.IO handshake (see realtime-events.md).
 * **Metrics.** `GET /metrics` serves Prometheus text. It needs `Authorization: Bearer <METRICS_TOKEN>` when that variable is set (it is on Render).
 * Login is rate-limited per **username + IP** (behind Vercel every login shares a few IPs). `TRUST_PROXY` sets Express `trust proxy` so the IP is the client's, not the proxy's.
@@ -126,4 +133,4 @@ HTTP/1.1 409 Conflict
 
 ## Error codes
 
-`VALIDATION_ERROR` (422) · `INVALID_JSON` (400) · `EMAIL_DOMAIN_NOT_ALLOWED` (400) · `CANNOT_CHANGE_OWN_ROLE` (400) · `UNAUTHORIZED` / `INVALID_TOKEN` / `INVALID_CREDENTIALS` / `INVALID_REFRESH_TOKEN` (401) · `FORBIDDEN` (403) · `NOT_FOUND` / `ROUTE_NOT_FOUND` (404) · `EMAIL_TAKEN` / `NOT_ENOUGH_UNITS` / `INVALID_TRANSITION` / `QUANTITY_BELOW_ON_LOAN` / `HAS_ACTIVE_LOANS` / `CONFLICT` / `CONSTRAINT_VIOLATION` (409) · `PAYLOAD_TOO_LARGE` (413) · `TOO_MANY_REQUESTS` (429) · `INTERNAL_ERROR` (500)
+`VALIDATION_ERROR` (422) · `INVALID_JSON` (400) · `EMAIL_DOMAIN_NOT_ALLOWED` (400) · `CANNOT_CHANGE_OWN_ROLE` (400) · `UNAUTHORIZED` / `INVALID_TOKEN` / `INVALID_CREDENTIALS` / `INVALID_REFRESH_TOKEN` (401) · `FORBIDDEN` (403) · `NOT_FOUND` / `ROUTE_NOT_FOUND` (404) · `EMAIL_TAKEN` / `NOT_ENOUGH_UNITS` / `INVALID_TRANSITION` / `QUANTITY_BELOW_ON_LOAN` / `HAS_ACTIVE_LOANS` / `UNITS_AVAILABLE` / `MORE_THAN_TOTAL` / `NOT_OVERDUE` / `CONFLICT` / `CONSTRAINT_VIOLATION` (409) · `PAYLOAD_TOO_LARGE` (413) · `TOO_MANY_REQUESTS` (429) · `INTERNAL_ERROR` (500)

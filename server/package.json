@@ -10,7 +10,8 @@
     "db:seed": "node src/seed.js",
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --runInBand",
     "lint": "eslint .",
-    "dev:pretty": "node --watch-path=src src/server.js | pino-pretty"
+    "dev:pretty": "node --watch-path=src src/server.js | pino-pretty",
+    "test:api": "npx --yes newman@6 run ../postman/cui-booking.postman_collection.json"
   },
   "dependencies": {
     "@apollo/server": "^6.0.1",

@@ -10,3 +10,6 @@ coverage/
 # Secrets: every .env file except the examples
 .env*
 !.env.example
+
+# Log of the API started for the Newman run in CI
+newman-api.log

@@ -52,6 +52,18 @@ A plain guide to the code, question by question: [docs/WALKTHROUGH.md](docs/WALK
 | Read-only GraphQL (Apollo Server 6) at `POST /graphql`: `equipmentList(q, category, page, limit)`, `equipment(id)`, `categories`; same service and Redis cache as the REST list; no mutations | `server/src/graphql/index.js` | `server/tests/graphql.test.js` |
 | GitHub Actions: API lint and tests, web lint, type check, tests and build, then Playwright, with MongoDB and Redis as service containers | [.github/workflows/ci.yml](.github/workflows/ci.yml) | every push; [evidence/ci-run.txt](evidence/ci-run.txt) |
 
+### Features beyond the brief
+
+| Feature | How it works | Where | Test |
+|---|---|---|---|
+| **Waitlist with live "your turn" notices** | After "Not enough units left" the form offers **Join the waitlist**. When units come back (a loan returned or cancelled, or staff add units) the API walks the queue in strict first-come order and sends `waitlist:available` to each student whose units now fit, stopping at the first that does not, so a small request never jumps a bigger one that joined earlier. Each notice is marked with a conditional update, so two returns at the same moment notify a student once. The student sees a notice on any page, and the dashboard shows the place in line ("2nd in line", "Your turn"). Booking the item removes the entry; leaving is optimistic with rollback | `server/src/modules/waitlist/`, `web/src/app/dashboard/waitlist.tsx`, `web/src/lib/live.tsx` | `server/tests/waitlist.test.js`, `waitlist.test.tsx`, `e2e/waitlist.spec.ts` |
+| **Staff insights** at `/staff/insights` | MongoDB aggregation pipelines (`$group`, `$lookup`, `$dateTrunc`): pending / on loan / overdue / units in use, eight weeks of requests (with a table view), units in use by category, most requested items, waitlist demand (what to buy more of) | `server/src/modules/insights/`, `web/src/app/staff/insights/` | `server/tests/waitlist.test.js`, `e2e/waitlist.spec.ts` |
+| **Overdue loans and live reminders** | A confirmed loan past its end date is flagged `overdue` in every loan response; students see "Overdue: please return". Staff press **Remind** and the student gets a `loan:reminder` notice live; the reminder is written to the activity log | `server/src/utils/serializers.js`, `insights.service.js` | `server/tests/waitlist.test.js`, `live.test.tsx` |
+| **Calendar export** | "Add return date to calendar" downloads an RFC 5545 `.ics` file: an all-day return event with a reminder the day before (own code, about 70 lines) | `web/src/lib/ics.ts`, `web/src/app/api/bookings/[id]/calendar/route.ts` | `ics.test.ts`, `waitlist.test.ts` |
+| **Postman collection run by Newman in CI** | 20 requests and 40 assertions against a real, freshly seeded API: login, 409, waitlist, insights, socket ticket, GraphQL, and the correlation id echoed on every response | [postman/](postman/cui-booking.postman_collection.json), `npm run test:api -w server` | [evidence/newman.txt](evidence/newman.txt); CI job `server` |
+
+Screens: [waitlist joined](evidence/screens/12-waitlist-joined.png) · [staff insights](evidence/screens/13-staff-insights.png) · [live reminder](evidence/screens/14-live-reminder.png).
+
 ## Design documents
 
 | Deliverable | File |
@@ -211,10 +223,13 @@ curl -s localhost:4000/graphql -H 'Content-Type: application/json' \
 ## Tests
 
 ```text
-server  11 suites · 107 tests  auth, equipment, cache, loans, concurrency, socket (+ tickets), redis-down, v1 (exam contract), schema, metrics, graphql
-web     11 suites · 41 tests   resource card, loan form (optimistic + rollback), cancel (optimistic), live updates, equipment manager, helpers,
-                               API circuit breaker, Route Handlers incl. socket ticket and staff equipment (Supertest), health
-e2e     5 specs   · 8 tests    sign-in and role redirects, request a loan, 409 rollback, live updates (3 browsers), staff equipment
+server  12 suites · 121 tests  auth, equipment, cache, loans, concurrency, socket (+ tickets), redis-down, v1 (exam contract), schema, metrics, graphql,
+                               waitlist + insights + reminders
+web     14 suites · 61 tests   resource card, loan form (optimistic + rollback), cancel (optimistic), live updates and notices, equipment manager,
+                               waitlist, calendar file, helpers, API circuit breaker, Route Handlers (Supertest), health
+e2e     6 specs   · 10 tests   sign-in and role redirects, request a loan, 409 rollback, live updates (3 browsers), staff equipment,
+                               waitlist notice and overdue reminder (2 browsers each)
+api     Newman    · 40 checks  postman/cui-booking.postman_collection.json against a seeded API (npm run test:api -w server)
 ```
 
 The concurrency tests fire parallel requests (`Promise.all`) at real MongoDB. With 5 units left, two requests for 3 each give exactly one 201 and one 409. Ten requests for 1 give exactly five successes. Eight students racing for the last unit give exactly one 201 and seven 409s, and stock never goes negative.
@@ -224,9 +239,10 @@ The concurrency tests fire parallel requests (`Promise.all`) at real MongoDB. Wi
 ```
 web/           Next.js app: src/app (pages, Route Handlers), src/components, src/lib, src/auth*.ts,
                src/middleware.ts · e2e/ (Playwright) · test/ (Jest mocks)
-server/        Express API: src/modules/{auth,equipment,loans,users,dashboard,activity}, src/models,
+server/        Express API: src/modules/{auth,equipment,loans,waitlist,insights,users,dashboard,activity}, src/models,
                src/realtime, src/middleware, src/seed.js · openapi.json · tests/
 loadbalancer/  Round-robin balancer for several API instances, and its checker
+postman/       Postman collection (run by Newman in CI)
 docs/          Design deliverables (Draw.io sources in docs/diagrams, Mermaid in the .md files)
 ```
 

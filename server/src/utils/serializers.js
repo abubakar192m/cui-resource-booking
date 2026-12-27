@@ -32,6 +32,15 @@ export function toEquipmentDto(eq) {
   };
 }
 
+const DAY_MS = 86_400_000;
+
+// A confirmed loan whose end date has passed: the units should have come back.
+export const isOverdue = (loan, now = Date.now()) =>
+  loan.status === 'CONFIRMED' && new Date(loan.endDate).getTime() < now;
+
+export const daysOverdue = (loan, now = Date.now()) =>
+  isOverdue(loan, now) ? Math.ceil((now - new Date(loan.endDate).getTime()) / DAY_MS) : 0;
+
 export function toLoanDto(loan) {
   return {
     id: String(loan._id),
@@ -42,6 +51,7 @@ export function toLoanDto(loan) {
     startDate: loan.startDate,
     endDate: loan.endDate,
     purpose: loan.purpose ?? null,
+    overdue: isOverdue(loan),
     createdAt: loan.createdAt,
     updatedAt: loan.updatedAt,
     ...(isPopulated(loan.user) && {
@@ -69,6 +79,27 @@ export function toActivityDto(entry) {
     createdAt: entry.createdAt,
     ...(isPopulated(entry.actor) && {
       actor: { id: String(entry.actor._id), name: entry.actor.name, role: lower(entry.actor.role) },
+    }),
+  };
+}
+
+export function toWaitlistDto(entry, position) {
+  return {
+    id: String(entry._id),
+    userId: refId(entry.user),
+    equipmentId: refId(entry.equipment),
+    quantity: entry.quantity,
+    position,
+    notifiedAt: entry.notifiedAt ?? null,
+    createdAt: entry.createdAt,
+    ...(isPopulated(entry.equipment) && {
+      equipment: {
+        id: String(entry.equipment._id),
+        name: entry.equipment.name,
+        category: entry.equipment.category,
+        availableQuantity: entry.equipment.availableQuantity,
+        totalQuantity: entry.equipment.totalQuantity,
+      },
     }),
   };
 }

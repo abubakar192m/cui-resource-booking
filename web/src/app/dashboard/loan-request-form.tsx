@@ -4,9 +4,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { AvailabilityBadge } from '@/components/availability-badge';
-import { requestJson } from '@/lib/http';
+import { HttpError, requestJson } from '@/lib/http';
 import type { Loan } from '@/lib/types';
-import { MY_LOANS_KEY, type ListedLoan, type ResourceOption } from './loans-shared';
+import { MY_LOANS_KEY, MY_WAITLIST_KEY, type ListedLoan, type ResourceOption } from './loans-shared';
+import { JoinWaitlist } from './waitlist';
 
 const DAY_MS = 86_400_000;
 
@@ -31,6 +32,8 @@ export function LoanRequestForm({
   const [purpose, setPurpose] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Set after "Not enough units left", so the student can queue for exactly what they asked.
+  const [waitFor, setWaitFor] = useState<{ resourceId: string; quantity: number; name: string } | null>(null);
   const selected = resources.find((r) => r.id === resourceId);
 
   const mutation = useMutation({
@@ -41,6 +44,7 @@ export function LoanRequestForm({
     onMutate: async (input) => {
       setError(null);
       setNotice(null);
+      setWaitFor(null);
       await queryClient.cancelQueries({ queryKey: MY_LOANS_KEY });
       const previous = queryClient.getQueryData<ListedLoan[]>(MY_LOANS_KEY);
       const item = resources.find((r) => r.id === input.resourceId);
@@ -71,9 +75,13 @@ export function LoanRequestForm({
 
     // Put the list back exactly as it was and show the API's own message. The form keeps
     // what the user typed.
-    onError: (err, _input, context) => {
+    onError: (err, input, context) => {
       queryClient.setQueryData(MY_LOANS_KEY, context?.previous);
       setError(err instanceof Error ? err.message : 'The request could not be sent.');
+      if (err instanceof HttpError && err.code === 'NOT_ENOUGH_UNITS') {
+        const item = resources.find((r) => r.id === input.resourceId);
+        setWaitFor({ resourceId: input.resourceId, quantity: input.quantity, name: item?.name ?? 'this item' });
+      }
     },
 
     onSuccess: () => {
@@ -84,6 +92,8 @@ export function LoanRequestForm({
 
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: MY_LOANS_KEY });
+      // A new loan for an item gives up the place in its queue.
+      void queryClient.invalidateQueries({ queryKey: MY_WAITLIST_KEY });
       // Refresh the server-rendered free-unit counts in the item list.
       router.refresh();
     },
@@ -119,7 +129,10 @@ export function LoanRequestForm({
           id={`${ids}-item`}
           name="resourceId"
           value={resourceId}
-          onChange={(e) => setResourceId(e.target.value)}
+          onChange={(e) => {
+            setResourceId(e.target.value);
+            setWaitFor(null);
+          }}
           aria-invalid={Boolean(error) || undefined}
           aria-describedby={error ? errorId : undefined}
           className="rounded-md border border-line bg-card px-3 py-2"
@@ -176,6 +189,7 @@ export function LoanRequestForm({
           {error}
         </p>
       )}
+      {waitFor && <JoinWaitlist key={`${waitFor.resourceId}:${waitFor.quantity}`} {...waitFor} />}
       {notice && !error && (
         <p role="status" className="rounded-md bg-accent-soft px-3 py-2 text-sm text-accent-strong">
           {notice}

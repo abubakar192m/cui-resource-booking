@@ -40,6 +40,21 @@ jobs:
       - run: npm ci
       - run: npm run lint -w server
       - run: npm test -w server
+      # Postman collection, run by Newman against a real API on a freshly seeded database.
+      - name: API contract (Newman)
+        working-directory: server
+        env:
+          MONGODB_URI: mongodb://localhost:27017/cui_booking_newman
+          REDIS_URL: redis://localhost:6379/3
+          PORT: 4100
+          LOG_LEVEL: warn
+        run: |
+          node src/seed.js
+          node src/server.js > newman-api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:4100/health > /dev/null && break; sleep 1; done
+          npm run test:api -- --env-var baseUrl=http://localhost:4100
+      - if: failure()
+        run: cat server/newman-api.log || true
 
   web:
     name: Web (lint, type check, tests, build)

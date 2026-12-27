@@ -52,6 +52,20 @@ loanSchema.index({ user: 1, createdAt: -1 });
 loanSchema.index({ equipment: 1, status: 1 });
 loanSchema.index({ status: 1, createdAt: -1 });
 
+// A student waiting for units of an item that has too few free. One entry per student and item;
+// the queue order is createdAt (then _id), so asking again with a new quantity keeps the place.
+const waitlistSchema = new Schema(
+  {
+    user: { type: ObjectId, ref: 'User', required: true },
+    equipment: { type: ObjectId, ref: 'Equipment', required: true },
+    quantity: { type: Number, required: true, min: 1 },
+    notifiedAt: { type: Date, default: null },
+  },
+  options,
+);
+waitlistSchema.index({ user: 1, equipment: 1 }, { unique: true });
+waitlistSchema.index({ equipment: 1, createdAt: 1, _id: 1 });
+
 const refreshTokenSchema = new Schema(
   {
     tokenHash: { type: String, required: true, unique: true },
@@ -79,6 +93,7 @@ activityLogSchema.index({ createdAt: -1 });
 export const User = model('User', userSchema);
 export const Equipment = model('Equipment', equipmentSchema);
 export const Loan = model('Loan', loanSchema);
+export const WaitlistEntry = model('WaitlistEntry', waitlistSchema);
 export const RefreshToken = model('RefreshToken', refreshTokenSchema);
 export const ActivityLog = model('ActivityLog', activityLogSchema);
 

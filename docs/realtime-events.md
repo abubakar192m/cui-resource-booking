@@ -28,6 +28,8 @@ flowchart LR
 | **`availability:changed`** | **broadcast to everyone** | `{ equipmentId, availableQuantity, totalQuantity, at }` | loan created / cancelled / completed; equipment created / updated / deactivated |
 | `loan:updated` | `user:{ownerId}` **and** `staff` | `{ loanId, status, equipmentId, equipmentName, quantity, at }` | confirm / complete / cancel |
 | `loan:created` | `staff` and `user:{ownerId}` | full loan DTO (with `user` and `equipment`) | student creates a loan |
+| `waitlist:available` | `user:{waitingStudentId}` only | `{ equipmentId, equipmentName, quantity, availableQuantity, at }` | units come back (loan completed or cancelled, staff add units) and this student is next in line for a quantity that fits |
+| `loan:reminder` | `user:{ownerId}` only | `{ loanId, equipmentName, endDate, daysOverdue, at }` | staff press Remind on an overdue loan |
 | `equipment:changed` | broadcast | `{ equipmentId, action: 'created' \| 'updated' \| 'deleted', at }` | equipment CRUD |
 
 ## Client handling
@@ -38,9 +40,12 @@ The Next.js app (`web/src/lib/live.tsx`, `LiveUpdatesProvider` inside `providers
 2. Its `auth` callback asks the same-origin Route Handler `POST /api/socket-ticket` for a ticket on every (re)connect. The handler reads the session server side and asks the API for a user or guest ticket.
 3. `availability:changed` updates a small client store; every `AvailabilityBadge` given an `id` (resource cards, detail page, loan form) shows the live numbers instead of the rendered ones.
 4. `loan:updated` / `loan:created` invalidate the TanStack Query `['bookings','mine']`, so the student's list refetches; on `/staff` they also `router.refresh()` the server-rendered list.
-5. The footer says "Live updates on" while connected. If the socket cannot connect (no URL, API asleep, ticket refused) it retries a few times and then stays quiet: pages keep the data they were rendered with and everything else works as before.
+5. `waitlist:available` and `loan:reminder` show a notice in the corner of any page (role `status`, stays until dismissed or followed) with a link to the request form or the loan list, and refetch the waitlist or loan list.
+6. The footer says "Live updates on" while connected. If the socket cannot connect (no URL, API asleep, ticket refused) it retries a few times and then stays quiet: pages keep the data they were rendered with and everything else works as before.
 
 Tests: `web/src/lib/__tests__/live.test.tsx` (events update the right badge and refetch the list; no URL, no socket), `web/src/app/api/__tests__/socket-ticket.test.ts`, and `web/e2e/live.spec.ts` (a signed-out visitor's detail page drops from 20 to 18 when a student borrows two, and the student's row turns "Confirmed" when staff confirm, both without reloading).
+
+Waitlist and reminder events are tested in `server/tests/waitlist.test.js` (only the first in line is told; one free unit does not skip a bigger request at the front; adding units notifies; a reminder reaches only the owner) and end to end in `web/e2e/waitlist.spec.ts`.
 
 ## Guarantees verified by tests (`server/tests/socket.test.js`)
 

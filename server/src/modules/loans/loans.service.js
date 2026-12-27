@@ -7,6 +7,7 @@ import { logger } from '../../utils/logger.js';
 import { toLoanDto } from '../../utils/serializers.js';
 import { logActivity } from '../activity/activity.service.js';
 import * as stockCache from '../equipment/equipment.cache.js';
+import * as waitlist from '../waitlist/waitlist.service.js';
 import { canTransition, RELEASING_STATUSES } from './loan.stateMachine.js';
 
 const POPULATE = [
@@ -72,6 +73,10 @@ export async function createLoan(equipmentId, { quantity, startDate, endDate, pu
   }
 
   loanRequests.inc({ outcome: 'created' });
+  // The student has the units now, so their place in the queue for this item is given up.
+  await waitlist.removeEntry(user.id, equipmentId).catch((err) =>
+    logger.warn({ err, equipmentId }, 'could not remove waitlist entry'),
+  );
   await loan.populate(POPULATE);
   const dto = toLoanDto(loan.toObject());
   await logActivity({
@@ -144,6 +149,7 @@ export async function transitionLoan(loanId, nextStatus, user) {
       availableQuantity: stock.availableQuantity,
       totalQuantity: stock.totalQuantity,
     });
+    await waitlist.notifyWaiters(equipmentId, stock.availableQuantity, current.equipment.name);
   }
   realtime.loanUpdated(String(current.user._id), {
     loanId,

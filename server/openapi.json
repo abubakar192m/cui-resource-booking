@@ -1602,6 +1602,350 @@
           }
         }
       }
+    },
+    "/api/v1/waitlist": {
+      "post": {
+        "tags": [
+          "Exam contract (v1)"
+        ],
+        "summary": "Join the waitlist for an item with too few free units (student)",
+        "description": "One entry per student and item; asking again changes the quantity and keeps the place. When units come back (a loan returned or cancelled, or staff add units) the server walks the queue in first-come order and sends `waitlist:available` to each student whose units fit, stopping at the first that does not. A notice is not a reservation; it holds the place for 24 h. Requesting a loan for the item removes the entry.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "resourceId"
+                ],
+                "properties": {
+                  "resourceId": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{24}$"
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "default": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Joined",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/WaitlistEntry"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Already waiting: quantity updated, place kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/WaitlistEntry"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "UNITS_AVAILABLE (request the loan instead) or MORE_THAN_TOTAL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "code": "UNITS_AVAILABLE",
+                  "message": "Enough units are free now: request the loan instead",
+                  "correlationId": "exam-28"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/api/v1/waitlist/mine": {
+      "get": {
+        "tags": [
+          "Exam contract (v1)"
+        ],
+        "summary": "The signed-in student's waitlist entries with their place in line",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WaitlistEntry"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/waitlist/{resourceId}": {
+      "delete": {
+        "tags": [
+          "Exam contract (v1)"
+        ],
+        "summary": "Leave the waitlist for an item (student)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "resourceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Left"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Not on the waitlist for this item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "code": "NOT_FOUND",
+                  "message": "You are not on the waitlist for this item",
+                  "correlationId": "exam-28"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/api/v1/insights": {
+      "get": {
+        "tags": [
+          "Exam contract (v1)"
+        ],
+        "summary": "Staff insights: totals, utilisation by category, top items, eight weeks of requests, overdue loans, waitlist demand",
+        "description": "Built with MongoDB aggregation pipelines ($group, $lookup, $dateTrunc).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Insights",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Insights"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{id}/remind": {
+      "post": {
+        "tags": [
+          "Exam contract (v1)"
+        ],
+        "summary": "Remind a student about an overdue loan (staff)",
+        "description": "Sends `loan:reminder` to the owning student's room and writes LOAN_REMINDER_SENT to the activity log.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reminder sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "loanId": {
+                          "type": "string"
+                        },
+                        "daysOverdue": {
+                          "type": "integer"
+                        },
+                        "remindedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "Not a confirmed loan past its end date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "code": "NOT_OVERDUE",
+                  "message": "Only a confirmed loan past its end date can be reminded",
+                  "correlationId": "exam-28"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2114,6 +2458,10 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Confirmed and past its end date"
           }
         }
       },
@@ -2304,6 +2652,205 @@
           "purpose": {
             "type": "string",
             "maxLength": 500
+          }
+        }
+      },
+      "WaitlistEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "equipmentId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "1 = first in line"
+          },
+          "notifiedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the student was told units are free"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "equipment": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "category": {
+                "type": "string"
+              },
+              "availableQuantity": {
+                "type": "integer"
+              },
+              "totalQuantity": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "Insights": {
+        "type": "object",
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "pending": {
+                "type": "integer"
+              },
+              "confirmed": {
+                "type": "integer"
+              },
+              "completed": {
+                "type": "integer"
+              },
+              "cancelled": {
+                "type": "integer"
+              },
+              "overdue": {
+                "type": "integer"
+              }
+            }
+          },
+          "utilization": {
+            "type": "object",
+            "properties": {
+              "onLoan": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "ratio": {
+                "type": "number"
+              }
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "category": {
+                  "type": "string"
+                },
+                "items": {
+                  "type": "integer"
+                },
+                "total": {
+                  "type": "integer"
+                },
+                "onLoan": {
+                  "type": "integer"
+                },
+                "ratio": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "topItems": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "loans": {
+                  "type": "integer"
+                },
+                "units": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "weekly": {
+            "type": "array",
+            "description": "Eight weeks, oldest first, Monday 00:00 UTC",
+            "items": {
+              "type": "object",
+              "properties": {
+                "weekStart": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "requests": {
+                  "type": "integer"
+                },
+                "units": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "overdue": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Loan"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "daysOverdue": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "waitlist": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "waiting": {
+                  "type": "integer"
+                },
+                "units": {
+                  "type": "integer"
+                }
+              }
+            }
           }
         }
       }
