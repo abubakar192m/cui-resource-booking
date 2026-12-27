@@ -1,3 +1,4 @@
+import { loanRequests } from '../../metrics.js';
 import { Equipment, Loan, User } from '../../models/index.js';
 import { realtime } from '../../realtime/socket.js';
 import { ApiError } from '../../utils/ApiError.js';
@@ -42,6 +43,7 @@ export async function createLoan(equipmentId, { quantity, startDate, endDate, pu
   if (!stock) {
     const eq = await Equipment.findById(equipmentId, 'isActive availableQuantity').lean();
     if (!eq || !eq.isActive) throw ApiError.notFound('Equipment not found');
+    loanRequests.inc({ outcome: 'not_enough_units' });
     throw ApiError.conflict('NOT_ENOUGH_UNITS', 'Not enough units left', {
       availableQuantity: eq.availableQuantity,
       requestedQuantity: quantity,
@@ -69,6 +71,7 @@ export async function createLoan(equipmentId, { quantity, startDate, endDate, pu
     throw err;
   }
 
+  loanRequests.inc({ outcome: 'created' });
   await loan.populate(POPULATE);
   const dto = toLoanDto(loan.toObject());
   await logActivity({

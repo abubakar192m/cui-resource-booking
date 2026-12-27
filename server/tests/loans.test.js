@@ -55,7 +55,9 @@ describe('loan engine', () => {
       code: 'NOT_ENOUGH_UNITS',
       message: 'Not enough units left',
       details: { availableQuantity: 4, requestedQuantity: 5 },
+      correlationId: res.headers['x-correlation-id'],
     });
+    expect(res.body.correlationId).toMatch(/^[\w.-]{1,64}$/);
     expect(await availableOf(equipment.id)).toBe(4);
   });
 

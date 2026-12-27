@@ -20,18 +20,22 @@ export const listLoansQuery = Joi.object({
   pageSize: Joi.number().integer().min(1).max(100).default(20),
 });
 
-export const createLoanSchema = Joi.object({
-  quantity: Joi.number().integer().min(1).max(50).required().messages({
-    'number.base': 'Quantity must be a number',
-    'number.integer': 'Quantity must be a whole number',
-    'number.min': 'Quantity must be at least 1',
-    'number.max': 'Quantity cannot exceed 50',
-    'any.required': 'Quantity is required',
-  }),
-  startDate: Joi.date().required().messages({ 'date.base': 'Start date is invalid' }),
-  endDate: Joi.date().required().messages({ 'date.base': 'End date is invalid' }),
+export const quantity = Joi.number().integer().min(1).max(50).required().messages({
+  'number.base': 'Quantity must be a number',
+  'number.integer': 'Quantity must be a whole number',
+  'number.min': 'Quantity must be at least 1',
+  'number.max': 'Quantity cannot exceed 50',
+  'any.required': 'Quantity is required',
+});
+
+const dates = {
+  startDate: Joi.date().messages({ 'date.base': 'Start date is invalid' }),
+  endDate: Joi.date().messages({ 'date.base': 'End date is invalid' }),
   purpose: Joi.string().trim().max(500).allow('', null),
-}).custom((value, helpers) => {
+};
+
+// Shared by the midterm route and /api/v1/bookings, so both apply the same date rules.
+function checkLoan(value, helpers) {
   if (value.startDate < startOfTodayUtc()) {
     return helpers.message('Start date cannot be in the past');
   }
@@ -42,4 +46,34 @@ export const createLoanSchema = Joi.object({
     return helpers.message(`A loan cannot be longer than ${MAX_LOAN_DAYS} days`);
   }
   return { ...value, purpose: value.purpose || null };
-});
+}
+
+export const DEFAULT_LOAN_DAYS = 7;
+
+export const createLoanSchema = Joi.object({
+  quantity,
+  startDate: dates.startDate.required(),
+  endDate: dates.endDate.required(),
+  purpose: dates.purpose,
+}).custom(checkLoan);
+
+// POST /api/v1/bookings: the item is in the body, and dates are optional
+// (today, and DEFAULT_LOAN_DAYS later) and quantity defaults to 1, so a form can send just the item.
+export const createBookingSchema = Joi.object({
+  resourceId: Joi.string().hex().length(24).required().messages({
+    'any.required': 'Choose an item to borrow',
+    'string.empty': 'Choose an item to borrow',
+    'string.hex': 'Resource id is invalid',
+    'string.length': 'Resource id is invalid',
+  }),
+  quantity: quantity.optional().default(1),
+  ...dates,
+})
+  .rename('equipmentId', 'resourceId', { ignoreUndefined: true })
+  .custom((value, helpers) => {
+    const startDate = value.startDate ?? startOfTodayUtc();
+    const endDate = value.endDate ?? new Date(startDate.getTime() + DEFAULT_LOAN_DAYS * DAY_MS);
+    return checkLoan({ ...value, startDate, endDate }, helpers);
+  });
+
+export const statusBody = Joi.object({ status: loanStatus.required() });

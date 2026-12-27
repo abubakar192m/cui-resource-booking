@@ -1,0 +1,205 @@
+# /api/v1 contract, real responses from http://localhost:4000
+# Generated 2026-12-26T23:36:05Z by scripts/curl-v1.sh (after npm run db:seed)
+
+### GET /health -> 200, correlation id echoed
+$ curl http://localhost:4000/health -H x-correlation-id: exam-28
+HTTP/1.1 200 OK
+x-correlation-id: exam-28
+{"status":"healthy","uptime":44.5,"timestamp":"2026-12-26T23:36:07.208Z","dependencies":{"mongodb":"up","redis":"up"}}
+
+### GET /health without an id -> 200, id generated
+$ curl http://localhost:4000/health
+HTTP/1.1 200 OK
+x-correlation-id: 6e211fee-3011-42c3-9c44-10d29a6ec0d7
+{"status":"healthy","uptime":44.8,"timestamp":"2026-12-26T23:36:07.518Z","dependencies":{"mongodb":"up","redis":"up"}}
+
+### POST /api/v1/auth/login (username) -> 200
+$ curl -X POST http://localhost:4000/api/v1/auth/login -H Content-Type: application/json -d {"username":"student1","password":"pass1234"}
+HTTP/1.1 200 OK
+x-correlation-id: e40b8279-a0d7-4f85-86ca-1b026651fe70
+{"success":true,"accessToken":"<redacted JWT>","user":{"id":"6b304f6471ddd9c7cb79a222","name":"Usman Tariq","email":"student1@cui.edu.pk","username":"student1","role":"student","createdAt":"2026-12-26T23:36:04.858Z"}}
+
+### POST /api/v1/auth/login (wrong password) -> 401
+$ curl -X POST http://localhost:4000/api/v1/auth/login -H Content-Type: application/json -d {"username":"student1","password":"wrong-pass"}
+HTTP/1.1 401 Unauthorized
+x-correlation-id: 2ca16d7f-7314-4b59-88eb-f159a56a68ea
+{"success":false,"message":"Invalid username or password","code":"INVALID_CREDENTIALS","correlationId":"2ca16d7f-7314-4b59-88eb-f159a56a68ea"}
+
+### POST /api/v1/auth/login (no username) -> 422
+$ curl -X POST http://localhost:4000/api/v1/auth/login -H Content-Type: application/json -d {"password":"pass1234"}
+HTTP/1.1 422 Unprocessable Entity
+x-correlation-id: b64e68a5-0b16-4ba8-aced-d6bdf40c254d
+{"success":false,"message":"Username is required","code":"VALIDATION_ERROR","correlationId":"b64e68a5-0b16-4ba8-aced-d6bdf40c254d","details":[{"path":"","message":"Username is required"}]}
+
+### GET /api/v1/resources (page 1, limit 2) -> 200
+$ curl http://localhost:4000/api/v1/resources?page=1&limit=2
+HTTP/1.1 200 OK
+x-correlation-id: 0f504fca-61e4-432e-b0dc-b5b77ebfa259
+X-Cache: MISS
+{"success":true,"data":[{"id":"6b304f6471ddd9c7cb79a233","name":"3D Printer","description":"FDM printer, 220×220×250 mm build volume, PLA/PETG.","category":"Computing","location":"Fab Lab","imageUrl":null,"totalQuantity":2,"availableQuantity":1,"isActive":true,"createdAt":"2026-12-26T23:36:04.904Z","updatedAt":"2026-12-26T23:36:04.904Z"},{"id":"6b304f6471ddd9c7cb79a243","name":"Analytical Balance","description":"0.1 mg readability analytical balance with draft shield.","category":"Chemistry","location":"Chemistry Lab","imageUrl":null,"totalQuantity":3,"availableQuantity":3,"isActive":true,"createdAt":"2026-12-26T23:36:04.939Z","updatedAt":"2026-12-26T23:36:04.939Z"}],"meta":{"page":1,"limit":2,"total":27,"totalPages":14}}
+
+### GET /api/v1/resources (limit 500 is capped at 50, page past the end) -> 200, data []
+$ curl http://localhost:4000/api/v1/resources?page=2&limit=500
+HTTP/1.1 200 OK
+x-correlation-id: fcf897bb-8eb0-4134-b3bf-acdc2655155a
+X-Cache: MISS
+{"success":true,"data":[],"meta":{"page":2,"limit":50,"total":27,"totalPages":1}}
+
+### GET /api/v1/resources?q=scope -> 200
+$ curl http://localhost:4000/api/v1/resources?q=scope&limit=5
+HTTP/1.1 200 OK
+x-correlation-id: 612eb14c-948e-46ba-b863-ead181caf4ad
+X-Cache: MISS
+{"success":true,"data":[{"id":"6b304f6471ddd9c7cb79a22a","name":"Digital Microscope","description":"40x–1000x digital microscope with USB camera output.","category":"Microscopy","location":"Bio Lab 1","imageUrl":null,"totalQuantity":10,"availableQuantity":9,"isActive":true,"createdAt":"2026-12-26T23:36:04.883Z","updatedAt":"2026-12-26T23:36:04.883Z"},{"id":"6b304f6471ddd9c7cb79a22c","name":"Oscilloscope","description":"100 MHz, 2-channel digital storage oscilloscope.","category":"Electronics","location":"Electronics Lab","imageUrl":null,"totalQuantity":5,"availableQuantity":3,"isActive":true,"createdAt":"2026-12-26T23:36:04.889Z","updatedAt":"2026-12-26T23:36:04.889Z"}],"meta":{"page":1,"limit":5,"total":2,"totalPages":1}}
+
+### GET /api/v1/resources?page=abc -> 422
+$ curl http://localhost:4000/api/v1/resources?page=abc
+HTTP/1.1 422 Unprocessable Entity
+x-correlation-id: 64fda89e-838d-4193-a43a-2cc8fbaf165d
+{"success":false,"message":"page must be a number","code":"VALIDATION_ERROR","correlationId":"64fda89e-838d-4193-a43a-2cc8fbaf165d","details":[{"path":"page","message":"page must be a number"}]}
+
+### GET /api/v1/resources/:id -> 200
+$ curl http://localhost:4000/api/v1/resources/6b304f6471ddd9c7cb79a237
+HTTP/1.1 200 OK
+x-correlation-id: 6b344e03-861f-4d49-9ef2-0cca00ce1225
+X-Cache: MISS
+{"success":true,"data":{"id":"6b304f6471ddd9c7cb79a237","name":"Thermal Camera","description":"160×120 thermal imaging camera, −20 °C to 400 °C.","category":"Measurement","location":"Physics Lab","imageUrl":null,"totalQuantity":1,"availableQuantity":0,"isActive":true,"createdAt":"2026-12-26T23:36:04.913Z","updatedAt":"2026-12-26T23:36:04.913Z"}}
+
+### GET /api/v1/resources/:id (unknown) -> 404
+$ curl http://localhost:4000/api/v1/resources/0123456789abcdef01234567
+HTTP/1.1 404 Not Found
+x-correlation-id: aa6ed000-a6b2-4bef-908f-62fa87933714
+{"success":false,"message":"Equipment not found","code":"NOT_FOUND","correlationId":"aa6ed000-a6b2-4bef-908f-62fa87933714"}
+
+### POST /api/v1/bookings (no token) -> 401
+$ curl -X POST http://localhost:4000/api/v1/bookings -H Content-Type: application/json -d {"resourceId":"6b304f6471ddd9c7cb79a22e"}
+HTTP/1.1 401 Unauthorized
+x-correlation-id: dd7caa28-aa9b-4bd1-9e1f-cdb834f527ba
+{"success":false,"message":"Authentication required","code":"UNAUTHORIZED","correlationId":"dd7caa28-aa9b-4bd1-9e1f-cdb834f527ba"}
+
+### POST /api/v1/bookings (staff) -> 403
+$ curl -X POST http://localhost:4000/api/v1/bookings -H Content-Type: application/json -H Authorization: Bearer <token> -d {"resourceId":"6b304f6471ddd9c7cb79a22e"}
+HTTP/1.1 403 Forbidden
+x-correlation-id: 8cff0e3b-fb26-4c48-98d8-d9d12bc6d4eb
+{"success":false,"message":"You do not have permission to perform this action","code":"FORBIDDEN","correlationId":"8cff0e3b-fb26-4c48-98d8-d9d12bc6d4eb"}
+
+### POST /api/v1/bookings (Thermal Camera, 0 left) -> 409
+$ curl -X POST http://localhost:4000/api/v1/bookings -H Content-Type: application/json -H Authorization: Bearer <token> -H x-correlation-id: exam-28 -d {"resourceId":"6b304f6471ddd9c7cb79a237","quantity":1}
+HTTP/1.1 409 Conflict
+x-correlation-id: exam-28
+{"success":false,"message":"Not enough units left","code":"NOT_ENOUGH_UNITS","correlationId":"exam-28","details":{"availableQuantity":0,"requestedQuantity":1}}
+
+### POST /api/v1/bookings (quantity 0) -> 422
+$ curl -X POST http://localhost:4000/api/v1/bookings -H Content-Type: application/json -H Authorization: Bearer <token> -d {"resourceId":"6b304f6471ddd9c7cb79a22e","quantity":0}
+HTTP/1.1 422 Unprocessable Entity
+x-correlation-id: dc47d807-3d7d-4d66-8ddc-ac55f28b6ef7
+{"success":false,"message":"Quantity must be at least 1","code":"VALIDATION_ERROR","correlationId":"dc47d807-3d7d-4d66-8ddc-ac55f28b6ef7","details":[{"path":"quantity","message":"Quantity must be at least 1"}]}
+
+### POST /api/v1/bookings (unknown resource) -> 404
+$ curl -X POST http://localhost:4000/api/v1/bookings -H Content-Type: application/json -H Authorization: Bearer <token> -d {"resourceId":"0123456789abcdef01234567"}
+HTTP/1.1 404 Not Found
+x-correlation-id: 9cb227cb-2fe5-489f-b647-7b42cb165412
+{"success":false,"message":"Equipment not found","code":"NOT_FOUND","correlationId":"9cb227cb-2fe5-489f-b647-7b42cb165412"}
+
+### POST /api/v1/bookings (only the item: quantity 1, today + 7 days) -> 201
+$ curl -X POST http://localhost:4000/api/v1/bookings -H Content-Type: application/json -H Authorization: Bearer <token> -d {"resourceId":"6b304f6471ddd9c7cb79a22e"}
+HTTP/1.1 201 Created
+x-correlation-id: ef1d84e6-fc02-42f0-8db8-07bf84e2c170
+{"success":true,"data":{"id":"6b304f6c2945805b814f1b34","userId":"6b304f6471ddd9c7cb79a222","equipmentId":"6b304f6471ddd9c7cb79a22e","quantity":1,"status":"pending","startDate":"2026-12-26T00:00:00.000Z","endDate":"2027-01-02T00:00:00.000Z","purpose":null,"createdAt":"2026-12-26T23:36:12.038Z","updatedAt":"2026-12-26T23:36:12.038Z","user":{"id":"6b304f6471ddd9c7cb79a222","name":"Usman Tariq","email":"student1@cui.edu.pk"},"equipment":{"id":"6b304f6471ddd9c7cb79a22e","name":"Arduino Uno Kit","category":"Robotics","imageUrl":null,"location":"Embedded Lab"}}}
+
+### POST /api/v1/bookings (2 Breadboard Kits) -> 201
+$ curl -X POST http://localhost:4000/api/v1/bookings -H Content-Type: application/json -H Authorization: Bearer <token> -d {"resourceId":"6b304f6471ddd9c7cb79a22e","quantity":2,"purpose":"Lab 3"}
+HTTP/1.1 201 Created
+x-correlation-id: 976c91ad-c90c-48b6-af91-c77bf18862e7
+{"success":true,"data":{"id":"6b304f6c2945805b814f1b36","userId":"6b304f6471ddd9c7cb79a222","equipmentId":"6b304f6471ddd9c7cb79a22e","quantity":2,"status":"pending","startDate":"2026-12-26T00:00:00.000Z","endDate":"2027-01-02T00:00:00.000Z","purpose":"Lab 3","createdAt":"2026-12-26T23:36:12.485Z","updatedAt":"2026-12-26T23:36:12.485Z","user":{"id":"6b304f6471ddd9c7cb79a222","name":"Usman Tariq","email":"student1@cui.edu.pk"},"equipment":{"id":"6b304f6471ddd9c7cb79a22e","name":"Arduino Uno Kit","category":"Robotics","imageUrl":null,"location":"Embedded Lab"}}}
+
+### GET /api/v1/bookings/mine (no token) -> 401
+$ curl http://localhost:4000/api/v1/bookings/mine
+HTTP/1.1 401 Unauthorized
+x-correlation-id: cad53b85-b141-4665-88bb-bdd363fb28c3
+{"success":false,"message":"Authentication required","code":"UNAUTHORIZED","correlationId":"cad53b85-b141-4665-88bb-bdd363fb28c3"}
+
+### GET /api/v1/bookings/mine (staff) -> 403
+$ curl http://localhost:4000/api/v1/bookings/mine -H Authorization: Bearer <token>
+HTTP/1.1 403 Forbidden
+x-correlation-id: c1192ae9-850a-4d89-9820-0adef223121f
+{"success":false,"message":"You do not have permission to perform this action","code":"FORBIDDEN","correlationId":"c1192ae9-850a-4d89-9820-0adef223121f"}
+
+### GET /api/v1/bookings/mine?status=pending (student1) -> 200
+$ curl http://localhost:4000/api/v1/bookings/mine?status=pending -H Authorization: Bearer <token>
+HTTP/1.1 200 OK
+x-correlation-id: 09cfcfcd-37f0-49fd-988f-8579984f095b
+{"success":true,"data":[{"id":"6b304f6c2945805b814f1b36","userId":"6b304f6471ddd9c7cb79a222","equipmentId":"6b304f6471ddd9c7cb79a22e","quantity":2,"status":"pending","startDate":"2026-12-26T00:00:00.000Z","endDate":"2027-01-02T00:00:00.000Z","purpose":"Lab 3","createdAt":"2026-12-26T23:36:12.485Z","updatedAt":"2026-12-26T23:36:12.485Z","user":{"id":"6b304f6471ddd9c7cb79a222","name":"Usman Tariq","email":"student1@cui.edu.pk"},"equipment":{"id":"6b304f6471ddd9c7cb79a22e","name":"Arduino Uno Kit","category":"Robotics","imageUrl":null,"location":"Embedded Lab"}},{"id":"6b304f6c2945805b814f1b34","userId":"6b304f6471ddd9c7cb79a222","equipmentId":"6b304f6471ddd9c7cb79a22e","quantity":1,"status":"pending","startDate":"2026-12-26T00:00:00.000Z","endDate":"2027-01-02T00:00:00.000Z","purpose":null,"createdAt":"2026-12-26T23:36:12.038Z","updatedAt":"2026-12-26T23:36:12.038Z","user":{"id":"6b304f6471ddd9c7cb79a222","name":"Usman Tariq","email":"student1@cui.edu.pk"},"equipment":{"id":"6b304f6471ddd9c7cb79a22e","name":"Arduino Uno Kit","category":"Robotics","imageUrl":null,"location":"Embedded Lab"}}]}
+
+### GET /api/v1/bookings (staff, 2 per page) -> 200
+$ curl http://localhost:4000/api/v1/bookings?pageSize=2 -H Authorization: Bearer <token>
+HTTP/1.1 200 OK
+x-correlation-id: 7d4e9ad0-f138-4d65-8b52-5de65bea4e6f
+{"success":true,"data":[{"id":"6b304f6c2945805b814f1b36","userId":"6b304f6471ddd9c7cb79a222","equipmentId":"6b304f6471ddd9c7cb79a22e","quantity":2,"status":"pending","startDate":"2026-12-26T00:00:00.000Z","endDate":"2027-01-02T00:00:00.000Z","purpose":"Lab 3","createdAt":"2026-12-26T23:36:12.485Z","updatedAt":"2026-12-26T23:36:12.485Z","user":{"id":"6b304f6471ddd9c7cb79a222","name":"Usman Tariq","email":"student1@cui.edu.pk"},"equipment":{"id":"6b304f6471ddd9c7cb79a22e","name":"Arduino Uno Kit","category":"Robotics","imageUrl":null,"location":"Embedded Lab"}},{"id":"6b304f6c2945805b814f1b34","userId":"6b304f6471ddd9c7cb79a222","equipmentId":"6b304f6471ddd9c7cb79a22e","quantity":1,"status":"pending","startDate":"2026-12-26T00:00:00.000Z","endDate":"2027-01-02T00:00:00.000Z","purpose":null,"createdAt":"2026-12-26T23:36:12.038Z","updatedAt":"2026-12-26T23:36:12.038Z","user":{"id":"6b304f6471ddd9c7cb79a222","name":"Usman Tariq","email":"student1@cui.edu.pk"},"equipment":{"id":"6b304f6471ddd9c7cb79a22e","name":"Arduino Uno Kit","category":"Robotics","imageUrl":null,"location":"Embedded Lab"}}],"meta":{"page":1,"pageSize":2,"total":13,"totalPages":7}}
+
+### GET /api/v1/bookings (student) -> 403
+$ curl http://localhost:4000/api/v1/bookings -H Authorization: Bearer <token>
+HTTP/1.1 403 Forbidden
+x-correlation-id: b64ceb47-c5df-4a46-b764-d72814f774f1
+{"success":false,"message":"You do not have permission to perform this action","code":"FORBIDDEN","correlationId":"b64ceb47-c5df-4a46-b764-d72814f774f1"}
+
+### PATCH status (student) -> 403
+$ curl -X PATCH http://localhost:4000/api/v1/bookings/6b304f6c2945805b814f1b36/status -H Content-Type: application/json -H Authorization: Bearer <token> -d {"status":"confirmed"}
+HTTP/1.1 403 Forbidden
+x-correlation-id: 5c851dc5-7534-479a-bf85-9d5de9c572a0
+{"success":false,"message":"You do not have permission to perform this action","code":"FORBIDDEN","correlationId":"5c851dc5-7534-479a-bf85-9d5de9c572a0"}
+
+### PATCH status 'lost' -> 422
+$ curl -X PATCH http://localhost:4000/api/v1/bookings/6b304f6c2945805b814f1b36/status -H Content-Type: application/json -H Authorization: Bearer <token> -d {"status":"lost"}
+HTTP/1.1 422 Unprocessable Entity
+x-correlation-id: 6e97aa9e-dc3f-41d9-a4ab-3c1c5a6b01d1
+{"success":false,"message":"Status must be pending, confirmed, completed or cancelled","code":"VALIDATION_ERROR","correlationId":"6e97aa9e-dc3f-41d9-a4ab-3c1c5a6b01d1","details":[{"path":"status","message":"Status must be pending, confirmed, completed or cancelled"}]}
+
+### PATCH status pending -> completed (skipped) -> 409
+$ curl -X PATCH http://localhost:4000/api/v1/bookings/6b304f6c2945805b814f1b36/status -H Content-Type: application/json -H Authorization: Bearer <token> -d {"status":"completed"}
+HTTP/1.1 409 Conflict
+x-correlation-id: f486d391-5033-4a9a-94c6-151d2e0e967e
+{"success":false,"message":"Cannot change a pending loan to completed","code":"INVALID_TRANSITION","correlationId":"f486d391-5033-4a9a-94c6-151d2e0e967e","details":{"from":"pending","to":"completed"}}
+
+### PATCH status pending -> confirmed -> 200
+$ curl -X PATCH http://localhost:4000/api/v1/bookings/6b304f6c2945805b814f1b36/status -H Content-Type: application/json -H Authorization: Bearer <token> -d {"status":"confirmed"}
+HTTP/1.1 200 OK
+x-correlation-id: 67d76574-2e12-4418-beb4-f2bc2694cd47
+{"success":true,"data":{"id":"6b304f6c2945805b814f1b36","userId":"6b304f6471ddd9c7cb79a222","equipmentId":"6b304f6471ddd9c7cb79a22e","quantity":2,"status":"confirmed","startDate":"2026-12-26T00:00:00.000Z","endDate":"2027-01-02T00:00:00.000Z","purpose":"Lab 3","createdAt":"2026-12-26T23:36:12.485Z","updatedAt":"2026-12-26T23:36:15.089Z","user":{"id":"6b304f6471ddd9c7cb79a222","name":"Usman Tariq","email":"student1@cui.edu.pk"},"equipment":{"id":"6b304f6471ddd9c7cb79a22e","name":"Arduino Uno Kit","category":"Robotics","imageUrl":null,"location":"Embedded Lab"}}}
+
+### PATCH status confirmed -> pending (backward) -> 409
+$ curl -X PATCH http://localhost:4000/api/v1/bookings/6b304f6c2945805b814f1b36/status -H Content-Type: application/json -H Authorization: Bearer <token> -d {"status":"pending"}
+HTTP/1.1 409 Conflict
+x-correlation-id: a8f818f4-239f-4577-9c47-a89751253836
+{"success":false,"message":"Cannot change a confirmed loan to pending","code":"INVALID_TRANSITION","correlationId":"a8f818f4-239f-4577-9c47-a89751253836","details":{"from":"confirmed","to":"pending"}}
+
+### PATCH status (unknown booking) -> 404
+$ curl -X PATCH http://localhost:4000/api/v1/bookings/0123456789abcdef01234567/status -H Content-Type: application/json -H Authorization: Bearer <token> -d {"status":"confirmed"}
+HTTP/1.1 404 Not Found
+x-correlation-id: 568ff65a-2d6a-4ca6-b707-b9ddc137d64a
+{"success":false,"message":"Loan not found","code":"NOT_FOUND","correlationId":"568ff65a-2d6a-4ca6-b707-b9ddc137d64a"}
+
+### PATCH cancel (another student) -> 404
+$ curl -X PATCH http://localhost:4000/api/v1/bookings/6b304f6c2945805b814f1b36/cancel -H Authorization: Bearer <token>
+HTTP/1.1 404 Not Found
+x-correlation-id: 75257c28-6dda-44a8-9d1b-16b540e3a12a
+{"success":false,"message":"Loan not found","code":"NOT_FOUND","correlationId":"75257c28-6dda-44a8-9d1b-16b540e3a12a"}
+
+### PATCH cancel (owner) -> 200
+$ curl -X PATCH http://localhost:4000/api/v1/bookings/6b304f6c2945805b814f1b36/cancel -H Authorization: Bearer <token>
+HTTP/1.1 200 OK
+x-correlation-id: 5b173e16-311a-45e5-b74e-e3402203021c
+{"success":true,"data":{"id":"6b304f6c2945805b814f1b36","userId":"6b304f6471ddd9c7cb79a222","equipmentId":"6b304f6471ddd9c7cb79a22e","quantity":2,"status":"cancelled","startDate":"2026-12-26T00:00:00.000Z","endDate":"2027-01-02T00:00:00.000Z","purpose":"Lab 3","createdAt":"2026-12-26T23:36:12.485Z","updatedAt":"2026-12-26T23:36:16.515Z","user":{"id":"6b304f6471ddd9c7cb79a222","name":"Usman Tariq","email":"student1@cui.edu.pk"},"equipment":{"id":"6b304f6471ddd9c7cb79a22e","name":"Arduino Uno Kit","category":"Robotics","imageUrl":null,"location":"Embedded Lab"}}}
+
+### PATCH cancel again -> 409
+$ curl -X PATCH http://localhost:4000/api/v1/bookings/6b304f6c2945805b814f1b36/cancel -H Authorization: Bearer <token>
+HTTP/1.1 409 Conflict
+x-correlation-id: 315d7a30-5c48-42c9-9793-9052abf2cedd
+{"success":false,"message":"Cannot change a cancelled loan to cancelled","code":"INVALID_TRANSITION","correlationId":"315d7a30-5c48-42c9-9793-9052abf2cedd","details":{"from":"cancelled","to":"cancelled"}}
+
+### Unknown route -> 404 JSON
+$ curl http://localhost:4000/api/v1/nope -H x-correlation-id: exam-28
+HTTP/1.1 404 Not Found
+x-correlation-id: exam-28
+{"success":false,"message":"Route GET /api/v1/nope not found","code":"ROUTE_NOT_FOUND","correlationId":"exam-28"}
+

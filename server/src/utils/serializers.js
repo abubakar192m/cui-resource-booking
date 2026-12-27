@@ -10,6 +10,7 @@ export function toUserDto(user) {
     id: String(user._id),
     name: user.name,
     email: user.email,
+    username: user.username ?? null,
     role: lower(user.role),
     ...(user.createdAt && { createdAt: user.createdAt }),
   };

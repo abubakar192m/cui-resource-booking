@@ -1,4 +1,5 @@
 import pino from 'pino';
+import { currentCorrelationId } from './requestContext.js';
 
 const nodeEnv = process.env.NODE_ENV || 'development';
 
@@ -7,6 +8,11 @@ const nodeEnv = process.env.NODE_ENV || 'development';
 export const logger = pino({
   level: process.env.LOG_LEVEL || (nodeEnv === 'test' ? 'silent' : 'info'),
   base: { service: 'api' },
+  // Every line written during a request carries that request's correlation id.
+  mixin: () => {
+    const correlationId = currentCorrelationId();
+    return correlationId ? { correlationId } : {};
+  },
   timestamp: pino.stdTimeFunctions.isoTime,
   redact: {
     paths: [

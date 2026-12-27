@@ -1,0 +1,37 @@
+# Web app GET /api/health in both states (production build on :3000)
+# Cookie values masked; nothing else edited.
+
+## API running
+$ curl -i -H "x-correlation-id: exam-28" http://localhost:3000/api/health
+HTTP/1.1 200 OK
+set-cookie: authjs.csrf-token=<redacted>; Path=/; HttpOnly; SameSite=Lax
+set-cookie: authjs.callback-url=<redacted>; Path=/; HttpOnly; SameSite=Lax
+x-correlation-id: exam-28
+vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch
+cache-control: no-store
+content-type: application/json
+Date: Sun, 27 Dec 2026 00:27:18 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"status":"healthy","uptime":3,"timestamp":"2026-12-27T00:27:18.087Z","dependencies":{"api":"up"}}
+
+## API process stopped (curl http://localhost:4000/health gave no answer: 000)
+$ curl -i -H "x-correlation-id: exam-28-down" http://localhost:3000/api/health
+HTTP/1.1 503 Service Unavailable
+x-correlation-id: exam-28-down
+vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch
+cache-control: no-store
+content-type: application/json
+Date: Sun, 27 Dec 2026 00:27:49 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"status":"unhealthy","uptime":34.8,"timestamp":"2026-12-27T00:27:49.847Z","dependencies":{"api":"down"}}
+
+
+## Web log lines for the stopped case
+{"level":30,"time":"2026-12-27T00:27:49.828Z","service":"web","correlationId":"exam-28-down","method":"GET","path":"/api/health","msg":"request received"}
+{"level":40,"time":"2026-12-27T00:27:49.846Z","service":"web","correlationId":"exam-28-down","path":"/api/health","api":"down","msg":"health check"}

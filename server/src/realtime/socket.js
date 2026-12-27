@@ -3,6 +3,7 @@ import { createAdapter } from '@socket.io/redis-adapter';
 import { env } from '../config/env.js';
 import { verifyAccessToken } from '../middleware/authenticate.js';
 import { logger } from '../utils/logger.js';
+import { verifySocketTicket } from './tickets.js';
 
 let io = null;
 
@@ -18,11 +19,13 @@ export function initSocket(httpServer, { pubClient, subClient } = {}) {
 
   if (pubClient && subClient) io.adapter(createAdapter(pubClient, subClient));
 
+  // Either a short-lived socket ticket (the web app: signed-in users and guests) or an access
+  // token (midterm clients). A connection with neither is refused.
   io.use((socket, next) => {
-    const token = socket.handshake.auth?.token;
-    if (!token) return next(new Error('UNAUTHORIZED'));
+    const { ticket, token } = socket.handshake.auth ?? {};
+    if (!ticket && !token) return next(new Error('UNAUTHORIZED'));
     try {
-      socket.data.user = verifyAccessToken(token);
+      socket.data.user = ticket ? verifySocketTicket(ticket) : verifyAccessToken(token);
       next();
     } catch {
       next(new Error('UNAUTHORIZED'));
@@ -31,7 +34,8 @@ export function initSocket(httpServer, { pubClient, subClient } = {}) {
 
   io.on('connection', (socket) => {
     const { id, role } = socket.data.user;
-    socket.join(rooms.user(id));
+    // Guests join no room: they receive only the broadcasts (availability:changed, equipment:changed).
+    if (id) socket.join(rooms.user(id));
     if (role === 'STAFF' || role === 'ADMIN') socket.join(rooms.staff);
     socket.emit('session:ready', { instance: env.instanceId });
     logger.info(`socket connected user=${id} role=${role}`);

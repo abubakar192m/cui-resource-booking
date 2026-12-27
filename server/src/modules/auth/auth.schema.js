@@ -22,10 +22,14 @@ export const registerSchema = Joi.object({
   }),
 });
 
+// Either field identifies the user; `username` may also hold an email address.
 export const loginSchema = Joi.object({
-  email,
+  username: Joi.string().trim().lowercase().min(2).max(120),
+  email: email.optional(),
   password: Joi.string()
     .max(72)
     .required()
     .messages({ 'any.required': 'Password is required', 'string.empty': 'Password is required' }),
-});
+})
+  .or('username', 'email')
+  .messages({ 'object.missing': 'Username is required' });

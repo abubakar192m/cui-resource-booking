@@ -7,10 +7,14 @@
   },
   "servers": [
     {
-      "url": "/api"
+      "url": "/"
     }
   ],
   "tags": [
+    {
+      "name": "Exam contract (v1)",
+      "description": "Routes fixed by the final exam. They reuse the midterm services."
+    },
     {
       "name": "Auth"
     },
@@ -39,7 +43,572 @@
     }
   ],
   "paths": {
-    "/auth/register": {
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "Exam contract (v1)"
+        ],
+        "summary": "Sign in with username (or email) and password",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginInput"
+              },
+              "example": {
+                "username": "student1",
+                "password": "pass1234"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in. Only the access token is returned (no refresh cookie); the web app keeps its own session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "accessToken": {
+                      "type": "string"
+                    },
+                    "user": {
+                      "$ref": "#/components/schemas/User"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong username or password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "code": "INVALID_CREDENTIALS",
+                  "message": "Invalid username or password",
+                  "correlationId": "exam-28"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/v1/resources": {
+      "get": {
+        "tags": [
+          "Exam contract (v1)"
+        ],
+        "summary": "List lab equipment (public)",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "A page past the end returns data: [] with correct meta"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 12
+            },
+            "description": "Values above 50 are reduced to 50"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Case-insensitive text search in name, category and description (literal, not a regex)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page. X-Cache is HIT or MISS.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Equipment"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/V1PageMeta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/api/v1/resources/{id}": {
+      "get": {
+        "tags": [
+          "Exam contract (v1)"
+        ],
+        "summary": "One item (public)",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/EquipmentOne"
+          },
+          "404": {
+            "description": "Unknown or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "code": "NOT_FOUND",
+                  "message": "Equipment not found",
+                  "correlationId": "exam-28"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bookings": {
+      "post": {
+        "tags": [
+          "Exam contract (v1)"
+        ],
+        "summary": "Borrow units (student only)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingInput"
+              },
+              "example": {
+                "resourceId": "6b303ed002a532a24937ed34",
+                "quantity": 1,
+                "purpose": "Lab 3"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/LoanOne"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Unknown resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "code": "NOT_FOUND",
+                  "message": "Equipment not found",
+                  "correlationId": "exam-28"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fewer units left than requested (nothing is taken)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "code": "NOT_ENOUGH_UNITS",
+                  "message": "Not enough units left",
+                  "correlationId": "exam-28",
+                  "details": {
+                    "availableQuantity": 0,
+                    "requestedQuantity": 1
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Exam contract (v1)"
+        ],
+        "summary": "All bookings (staff and admin)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/LoanStatus"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/LoanList"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/mine": {
+      "get": {
+        "tags": [
+          "Exam contract (v1)"
+        ],
+        "summary": "The caller's own bookings (student only)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/LoanStatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/LoanList"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{id}/status": {
+      "patch": {
+        "tags": [
+          "Exam contract (v1)"
+        ],
+        "summary": "Move a booking forward (staff and admin)",
+        "description": "Allowed: pending → confirmed, pending → cancelled, confirmed → completed, confirmed → cancelled. Backward or skipped changes (for example pending → completed, completed → pending) return 409 INVALID_TRANSITION. Completed and cancelled give the units back exactly once.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "$ref": "#/components/schemas/LoanStatus"
+                  }
+                }
+              },
+              "example": {
+                "status": "confirmed"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/LoanOne"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Unknown booking",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "code": "NOT_FOUND",
+                  "message": "Loan not found",
+                  "correlationId": "exam-28"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/InvalidTransition"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{id}/cancel": {
+      "patch": {
+        "tags": [
+          "Exam contract (v1)"
+        ],
+        "summary": "Cancel a pending or confirmed booking (owner or staff)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/LoanOne"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Unknown, or another student's booking",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "code": "NOT_FOUND",
+                  "message": "Loan not found",
+                  "correlationId": "exam-28"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/InvalidTransition"
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Health check for the hosting platform",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "MongoDB reachable (Redis is a cache, so it may be down)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "healthy"
+                      ]
+                    },
+                    "uptime": {
+                      "type": "number"
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "dependencies": {
+                      "type": "object",
+                      "properties": {
+                        "mongodb": {
+                          "type": "string",
+                          "enum": [
+                            "up",
+                            "down"
+                          ]
+                        },
+                        "redis": {
+                          "type": "string",
+                          "enum": [
+                            "up",
+                            "down"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "status": "healthy",
+                  "uptime": 12.3,
+                  "timestamp": "2026-12-27T10:00:00.000Z",
+                  "dependencies": {
+                    "mongodb": "up",
+                    "redis": "up"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "MongoDB unreachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": "unhealthy",
+                  "uptime": 12.3,
+                  "timestamp": "2026-12-27T10:00:00.000Z",
+                  "dependencies": {
+                    "mongodb": "down",
+                    "redis": "up"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/register": {
       "post": {
         "tags": [
           "Auth"
@@ -79,7 +648,7 @@
         }
       }
     },
-    "/auth/login": {
+    "/api/auth/login": {
       "post": {
         "tags": [
           "Auth"
@@ -112,7 +681,7 @@
         }
       }
     },
-    "/auth/refresh": {
+    "/api/auth/refresh": {
       "post": {
         "tags": [
           "Auth"
@@ -133,7 +702,7 @@
         }
       }
     },
-    "/auth/logout": {
+    "/api/auth/logout": {
       "post": {
         "tags": [
           "Auth"
@@ -151,7 +720,7 @@
         }
       }
     },
-    "/auth/me": {
+    "/api/auth/me": {
       "get": {
         "tags": [
           "Auth"
@@ -182,7 +751,7 @@
         }
       }
     },
-    "/equipment": {
+    "/api/equipment": {
       "get": {
         "tags": [
           "Equipment"
@@ -316,7 +885,7 @@
         }
       }
     },
-    "/equipment/categories": {
+    "/api/equipment/categories": {
       "get": {
         "tags": [
           "Equipment"
@@ -355,7 +924,7 @@
         }
       }
     },
-    "/equipment/{id}": {
+    "/api/equipment/{id}": {
       "parameters": [
         {
           "$ref": "#/components/parameters/Id"
@@ -455,7 +1024,7 @@
         }
       }
     },
-    "/equipment/{id}/available": {
+    "/api/equipment/{id}/available": {
       "parameters": [
         {
           "$ref": "#/components/parameters/Id"
@@ -491,7 +1060,7 @@
         }
       }
     },
-    "/equipment/{id}/loans": {
+    "/api/equipment/{id}/loans": {
       "parameters": [
         {
           "$ref": "#/components/parameters/Id"
@@ -569,7 +1138,7 @@
         }
       }
     },
-    "/loans": {
+    "/api/loans": {
       "get": {
         "tags": [
           "Loans"
@@ -615,7 +1184,7 @@
         }
       }
     },
-    "/loans/me": {
+    "/api/loans/me": {
       "get": {
         "tags": [
           "Loans"
@@ -636,7 +1205,7 @@
         }
       }
     },
-    "/loans/{id}": {
+    "/api/loans/{id}": {
       "parameters": [
         {
           "$ref": "#/components/parameters/Id"
@@ -657,7 +1226,7 @@
         }
       }
     },
-    "/loans/{id}/confirm": {
+    "/api/loans/{id}/confirm": {
       "parameters": [
         {
           "$ref": "#/components/parameters/Id"
@@ -684,7 +1253,7 @@
         }
       }
     },
-    "/loans/{id}/complete": {
+    "/api/loans/{id}/complete": {
       "parameters": [
         {
           "$ref": "#/components/parameters/Id"
@@ -711,7 +1280,7 @@
         }
       }
     },
-    "/loans/{id}/cancel": {
+    "/api/loans/{id}/cancel": {
       "parameters": [
         {
           "$ref": "#/components/parameters/Id"
@@ -735,7 +1304,7 @@
         }
       }
     },
-    "/dashboard/stats": {
+    "/api/dashboard/stats": {
       "get": {
         "tags": [
           "Dashboard"
@@ -773,7 +1342,7 @@
         }
       }
     },
-    "/users": {
+    "/api/users": {
       "get": {
         "tags": [
           "Users"
@@ -823,7 +1392,7 @@
         }
       }
     },
-    "/users/{id}/role": {
+    "/api/users/{id}/role": {
       "parameters": [
         {
           "$ref": "#/components/parameters/Id"
@@ -883,7 +1452,7 @@
         }
       }
     },
-    "/activity": {
+    "/api/activity": {
       "get": {
         "tags": [
           "Activity"
@@ -939,7 +1508,7 @@
         }
       }
     },
-    "/health": {
+    "/api/health": {
       "get": {
         "tags": [
           "Health"
@@ -986,6 +1555,53 @@
           }
         }
       }
+    },
+    "/api/v1/socket-ticket": {
+      "post": {
+        "tags": [
+          "Exam contract (v1)"
+        ],
+        "summary": "Short-lived ticket for the Socket.IO handshake",
+        "description": "With a valid Bearer token the ticket carries the user and joins the user room (own loan events). Without a token it is a guest ticket (availability broadcasts only). A bad token gets 401. The ticket lasts 60 s and is passed as `io(url, { auth: { ticket } })`; it is signed with its own key, so it is not accepted as an access token.",
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ticket",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "ticket": {
+                      "type": "string"
+                    },
+                    "expiresIn": {
+                      "type": "integer",
+                      "example": 60
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1029,6 +1645,16 @@
         "name": "status",
         "schema": {
           "$ref": "#/components/schemas/LoanStatus"
+        }
+      },
+      "CorrelationId": {
+        "name": "x-correlation-id",
+        "in": "header",
+        "required": false,
+        "description": "Kept if it matches ^[\\w.-]{1,64}$, otherwise a UUID is generated. Always echoed in the response header.",
+        "schema": {
+          "type": "string",
+          "example": "exam-28"
         }
       }
     },
@@ -1211,8 +1837,19 @@
           "message": {
             "type": "string"
           },
-          "details": {}
-        }
+          "details": {},
+          "correlationId": {
+            "type": "string",
+            "description": "Same value as the x-correlation-id response header and the log lines for this request",
+            "example": "exam-28"
+          }
+        },
+        "required": [
+          "success",
+          "code",
+          "message",
+          "correlationId"
+        ]
       },
       "PageMeta": {
         "type": "object",
@@ -1257,17 +1894,21 @@
       "LoginInput": {
         "type": "object",
         "required": [
-          "email",
           "password"
         ],
+        "description": "Give username or email (at least one).",
         "properties": {
+          "username": {
+            "type": "string",
+            "example": "student1"
+          },
           "email": {
             "type": "string",
-            "example": "student@cui.edu.pk"
+            "example": "student1@cui.edu.pk"
           },
           "password": {
             "type": "string",
-            "example": "Password123!"
+            "example": "pass1234"
           }
         }
       },
@@ -1291,6 +1932,11 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "username": {
+            "type": "string",
+            "nullable": true,
+            "example": "student1"
           }
         }
       },
@@ -1603,6 +2249,61 @@
             "items": {
               "$ref": "#/components/schemas/Activity"
             }
+          }
+        }
+      },
+      "V1PageMeta": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "example": 1
+          },
+          "limit": {
+            "type": "integer",
+            "example": 12,
+            "maximum": 50
+          },
+          "total": {
+            "type": "integer",
+            "example": 27
+          },
+          "totalPages": {
+            "type": "integer",
+            "example": 3
+          }
+        }
+      },
+      "BookingInput": {
+        "type": "object",
+        "required": [
+          "resourceId"
+        ],
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$",
+            "description": "Equipment id. equipmentId is accepted as an alias."
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 1
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Defaults to today (UTC)"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Defaults to startDate + 7 days; must be after startDate"
+          },
+          "purpose": {
+            "type": "string",
+            "maxLength": 500
           }
         }
       }

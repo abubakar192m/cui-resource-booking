@@ -8,7 +8,7 @@ sequenceDiagram
     participant A as API
     participant D as MongoDB
 
-    B->>A: POST /auth/login {email, password}
+    B->>A: POST /auth/login {username or email, password}
     A->>D: find user, bcrypt.compare
     A->>D: store HMAC-SHA256(refreshToken), expires in 7 days
     A-->>B: { accessToken (JWT, 15 min), user }<br/>Set-Cookie: rt=… HttpOnly; SameSite=Lax; Path=/api/auth; Secure (prod)
@@ -28,13 +28,15 @@ sequenceDiagram
 | Cookie | `rt`, `HttpOnly`, `SameSite=Lax`, `Secure` in production, `Path=/api/auth` |
 | Passwords | bcrypt cost 10, minimum 8 characters |
 | Registration | Always creates `STUDENT`. A `role` in the body is stripped by Joi (`stripUnknown`). Optional `ALLOWED_EMAIL_DOMAIN` (e.g. `.edu.pk`) |
-| Brute force | `express-rate-limit`: 20 requests / 15 min / IP on `/auth/login` and `/auth/register` |
+| Brute force | `express-rate-limit`: 20 requests / 15 min per **account + IP** on `/auth/login`, `/api/v1/auth/login` and `/auth/register`, counted in Redis so every instance shares it. Keying on the account as well stops one bad user locking out everyone behind the same proxy (Vercel) |
+| Exam login (`/api/v1/auth/login`) | Same check, returns `{accessToken, user}` in the body only (no refresh cookie) |
 
 ## RBAC matrix
 
 | Operation | Student | Staff | Admin |
 |---|---|---|---|
 | View equipment (list / detail / availability) | ✅ | ✅ | ✅ |
+| `/api/v1/resources` list and detail | public (no token needed) | public | public |
 | Create / update / deactivate equipment | ❌ 403 | ✅ | ✅ |
 | Create loan | ✅ | ❌ 403 | ❌ 403 |
 | View own loans (`/loans/me`) | ✅ | — | — |
