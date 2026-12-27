@@ -51,5 +51,15 @@ Deltas are used for loans because they commute: two concurrent writes cannot lea
 
 ## Frontend and CDN
 
-* The midterm Vite client was retired. The final-term Next.js app (in `web/`) adds its own caching layers (static pages, ISR, TanStack Query); they are described there once built.
+
+## Caching in the Next.js app (final term)
+
+| Layer | What | Freshness |
+|---|---|---|
+| Static pages (`/`, `/login`, `/forbidden`) | Built once, served from Vercel's CDN | Change only on deploy |
+| ISR detail pages `/resources/[id]` | `revalidate = 60`, tag `resource:<id>` | At most 60 s old; `revalidateTag` after a loan change through the app refreshes the item at once |
+| `/resources` list | `cache: 'no-store'` (SSR every request) | Always live; the API's Redis cache keeps it cheap |
+| TanStack Query `['bookings','mine']` | In-browser cache of the student's loans | Invalidated after every create or cancel; optimistic row while the request runs |
+
+The stock shown on a cached page is only a hint: the API checks live stock in one atomic update on every loan request and answers 409 "Not enough units left" if the units are gone.
 * API responses are **not** CDN-cached: they are per-user, authenticated and live.

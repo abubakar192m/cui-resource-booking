@@ -1,20 +1,50 @@
 # CUI Campus Resource Booking Service (Variant 0)
 
-Staff publish bookable **lab equipment** (with a quantity). Students request **loans**. Staff confirm and complete loans. Everyone sees availability change live.
+Staff publish bookable **lab equipment** (with a quantity). Students browse it, request **loans** and cancel their own. Staff confirm, complete or cancel loans. Asking for more units than are left is refused with **409 "Not enough units left"**.
+
+**Live app:** _Vercel URL goes here after deployment_ · **API:** _Render URL goes here_ (free plan: open `<api>/health` a minute before use, see [docs/DEPLOY.md](docs/DEPLOY.md)).
+
+Muhammad AbuBakar · Reg. no. 28 · CSC337 Advanced Web Technologies, final term.
 
 | Variant | Catalogue resource (A) | Booking resource (B) | Rule that returns 409 | Live event |
 |---|---|---|---|---|
 | **0** | Lab equipment (quantity) | Loan | **Not enough units left** | **`availability:changed`** |
 
-**Stack:** Node.js 20+, Express 5, MongoDB with Mongoose, Redis (node-redis), Socket.IO with the Redis adapter, JWT access tokens with a rotating refresh cookie, bcrypt.js, Joi, Helmet, CORS, express-rate-limit, Pino, OpenAPI 3 with Swagger UI, Jest and Supertest, Docker Compose.
+![Application architecture](docs/diagrams/application.png)
 
-The API serves both the midterm routes (`/api/...`) and the final-exam contract (`/api/v1/...`, see [docs/api-contract.md](docs/api-contract.md)). The final-term Next.js frontend lives in `web/`.
+**Frontend (`web/`):** Next.js 15 App Router, React 19, TypeScript 5, Tailwind CSS 4, Auth.js v5 (Credentials), TanStack Query 5, Joi, Pino, Jest + React Testing Library, Playwright. Deployed on Vercel.
+
+**Backend (`server/`):** Node.js 20+, Express 5, MongoDB with Mongoose, Redis (node-redis), Socket.IO with the Redis adapter, JWT access tokens with a rotating refresh cookie, bcrypt.js, Joi, Helmet, CORS, express-rate-limit, Pino, OpenAPI 3 with Swagger UI, Jest and Supertest, Docker Compose.
+
+Deployed on Render with MongoDB Atlas and Render Key Value. The API serves both the midterm routes (`/api/...`) and the final-exam contract (`/api/v1/...`, see [docs/api-contract.md](docs/api-contract.md)).
+
+## Final exam: where each item is
+
+| Exam item | Files | Proof |
+|---|---|---|
+| Q1 routes `/`, `/resources`, `/resources/[id]`, `/dashboard` (+ `/staff`, `/login`), custom 404, nav bar, footer | `web/src/app/**/page.tsx`, `web/src/app/not-found.tsx`, `web/src/components/site-header.tsx`, `site-footer.tsx` | [DECISIONS.md](DECISIONS.md) |
+| Q1 SSG, ISR (`revalidate`), SSR, Client Components, justified | `web/src/app/page.tsx` (SSG), `resources/page.tsx` (SSR), `resources/[id]/page.tsx` (ISR 60 s) | build table in [DECISIONS.md](DECISIONS.md) |
+| Q2a TanStack Query list with loading and error states | `web/src/app/dashboard/my-loans.tsx` | `evidence/screens/` |
+| Q2a create form, optimistic row, rollback, 409 message beside the form | `web/src/app/dashboard/loan-request-form.tsx` | `web/e2e/rollback.spec.ts`, `loan-request-form.test.tsx` |
+| Q2b Credentials provider calls the API, role in the session | `web/src/auth.ts`, `web/src/auth.config.ts` | [docs/diagrams/auth-flow.png](docs/diagrams/auth-flow.png) |
+| Q2b middleware protects `/dashboard` and `/staff`; role checked again on the server | `web/src/middleware.ts`, `web/src/app/staff/page.tsx`, `web/src/lib/route-helpers.ts` | `web/e2e/auth.spec.ts`, `route-handlers.test.ts` |
+| Q3 two component tests | `web/src/components/__tests__/resource-card.test.tsx`, `web/src/app/dashboard/__tests__/loan-request-form.test.tsx` | `npm test` |
+| Q3 Playwright test + Supertest fallback | `web/e2e/*.spec.ts`, `web/src/app/api/__tests__/route-handlers.test.ts`, `server/tests/v1.test.js` | `npm run test:e2e` |
+| Q3 test screenshot | | [evidence/tests.png](evidence/tests.png) |
+| Q4.1 `/api/health` 200 / 503 | `web/src/app/api/health/route.ts`, `server/src/app.js` (`/health`) | [evidence/health.txt](evidence/health.txt) |
+| Q4.2 Pino logs sharing one correlation id | `web/src/middleware.ts`, `web/src/lib/logger.ts`, `server/src/middleware/correlationId.js` | [evidence/logs.txt](evidence/logs.txt) |
+| Q4.3 Vercel deployment, API URL in Vercel settings | `render.yaml`, [docs/DEPLOY.md](docs/DEPLOY.md) | live URL above |
+
+A plain guide to the code, question by question: [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md).
 
 ## Design documents
 
 | Deliverable | File |
 |---|---|
 | Application and infrastructure diagrams (Draw.io sources + exported images) | [docs/architecture.md](docs/architecture.md), [docs/diagrams/](docs/diagrams/) |
+| Auth flow (Next.js, Auth.js, API) | [docs/diagrams/auth-flow.png](docs/diagrams/auth-flow.png), [docs/architecture.md](docs/architecture.md#auth-flow) |
+| Deployment (Atlas, Render, Vercel) | [docs/DEPLOY.md](docs/DEPLOY.md), [render.yaml](render.yaml) |
+| Rendering decisions (web) | [DECISIONS.md](DECISIONS.md) |
 | Data model (schemas, invariants, loan state machine) | [docs/data-model.md](docs/data-model.md) |
 | API contract sheet | [docs/api-contract.md](docs/api-contract.md) · Swagger UI at `/api/docs` · [server/openapi.json](server/openapi.json) |
 | Auth and RBAC matrix | [docs/rbac.md](docs/rbac.md) |
@@ -45,6 +75,15 @@ docker compose up -d          # MongoDB 8 on :27017 and Redis 7 on :6379
 npm install                   # root and server (npm workspaces)
 npm run db:seed               # 8 demo users, 27 equipment items, 11 loans (safe to rerun)
 npm run dev                   # API on http://localhost:4000
+```
+
+Then the web app, in a second terminal:
+
+```bash
+cd web
+npm install
+cp .env.example .env.local    # then set AUTH_SECRET, e.g. the output of: npx auth secret
+npm run dev                   # http://localhost:3000
 ```
 
 API docs: **http://localhost:4000/api/docs**. Health: **http://localhost:4000/health** (and `/api/health` for the load balancer).
@@ -79,6 +118,16 @@ MONGO_PORT=27018 REDIS_PORT=6380 docker compose up -d
 | `TRUST_PROXY` | `loopback` | Express `trust proxy`: `true`, `false`, a hop count such as `1`, or an address list. Set `1` behind Render/Vercel |
 | `LOG_LEVEL` | `info` | Pino level (`silent` in tests) |
 
+### Environment variables (`web/.env.local`, or Vercel project settings)
+
+| Variable | Example | Meaning |
+|---|---|---|
+| `API_BASE_URL` | `http://localhost:4000` | The Express API. Read on the server only; the browser never calls the API itself |
+| `AUTH_SECRET` | output of `npx auth secret` | Encrypts the session cookie. Required |
+| `AUTH_TRUST_HOST` | `true` | Needed for `next start` outside Vercel |
+| `AUTH_URL` | `https://<site>` | Optional; the site's own URL when behind a proxy that hides it |
+| `LOG_LEVEL` | `info` | Pino level for the web server |
+
 ### Commands
 
 | Command | What it does |
@@ -87,8 +136,10 @@ MONGO_PORT=27018 REDIS_PORT=6380 docker compose up -d
 | `npm run dev:pretty -w server` | Same, with logs piped through `pino-pretty` (dev only) |
 | `npm start` | API without watching |
 | `npm run db:seed` | Wipes and reseeds the dev database (same result every run) and clears the equipment cache. With `NODE_ENV=production` it never wipes: it only inserts missing users and items |
-| `npm test` | Jest + Supertest against the test database and Redis DB 1 (MongoDB and Redis must be running) |
-| `npm run lint` | ESLint |
+| `npm test` | Everything: server Jest + Supertest (test database, Redis DB 1; MongoDB and Redis must be running), then the web Jest suite |
+| `npm run test:server` / `npm run test:web` | One side only |
+| `npm run test:e2e` | Playwright: builds the web app, starts it on :3100 with its own API on :4100 and a seeded `cui_booking_e2e` database |
+| `npm run lint` | ESLint (server and web); `npm run typecheck --prefix web` for TypeScript |
 | `npm run lb` | **Load-balanced mode:** balancer on :4000 with 2 API instances (:4001, :4002). `LB_INSTANCES=3` for more |
 | `npm run lb:verify` | With `npm run lb` running: checks round-robin, cross-instance Socket.IO events and the shared rate limit |
 
@@ -136,7 +187,9 @@ curl -si localhost:4000/health -H 'x-correlation-id: exam-28'        # 200, head
 ## Tests
 
 ```text
-server  8 suites · 89 tests   auth, equipment, cache, loans, concurrency, socket, redis-down, v1 (exam contract)
+server  9 suites · 93 tests   auth, equipment, cache, loans, concurrency, socket, redis-down, v1 (exam contract), schema
+web     5 suites · 22 tests   resource card, loan form (optimistic + rollback), helpers, Route Handlers (Supertest), health
+e2e     3 specs  · 6 tests    sign-in and role redirects, request a loan, 409 rolls the optimistic row back
 ```
 
 The concurrency tests fire parallel requests (`Promise.all`) at real MongoDB. With 5 units left, two requests for 3 each give exactly one 201 and one 409. Ten requests for 1 give exactly five successes. Eight students racing for the last unit give exactly one 201 and seven 409s, and stock never goes negative.
@@ -144,6 +197,8 @@ The concurrency tests fire parallel requests (`Promise.all`) at real MongoDB. Wi
 ## Project layout
 
 ```
+web/           Next.js app: src/app (pages, Route Handlers), src/components, src/lib, src/auth*.ts,
+               src/middleware.ts · e2e/ (Playwright) · test/ (Jest mocks)
 server/        Express API: src/modules/{auth,equipment,loans,users,dashboard,activity}, src/models,
                src/realtime, src/middleware, src/seed.js · openapi.json · tests/
 loadbalancer/  Round-robin balancer for several API instances, and its checker
@@ -156,3 +211,4 @@ docs/          Design deliverables (Draw.io sources in docs/diagrams, Mermaid in
 * `helmet`, CORS restricted to `CLIENT_URL`, 100 kb JSON limit, rate-limited login and register, Joi validation with unknown fields stripped on every input.
 * Passwords, tokens, cookies and authorization headers are redacted from logs.
 * `.env` files are git-ignored. Production refuses to start without real JWT secrets.
+* Web: the API token stays inside the encrypted Auth.js cookie; the browser session holds only id, name and role. Route Handlers refuse cross-origin changes (403), answer 401 without a session and 403 for the wrong role, and pass API errors through with their status.
