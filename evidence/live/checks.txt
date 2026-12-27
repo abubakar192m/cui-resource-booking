@@ -1,12 +1,12 @@
 # Live deployment checks (Vercel web app, Railway API, MongoDB Atlas, Railway Redis)
-# Recorded 2026-12-27T12:59:34Z. Cookie values masked; nothing else edited.
+# Recorded 2026-12-27T13:30:06Z. Cookie values masked; nothing else edited.
 
 $ curl -i -H "x-correlation-id: exam-28" https://cui-resource-booking.vercel.app/api/health
 HTTP/1.1 200 OK
 Cache-Control: no-store
 Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' wss://cui-booking-api-production-4389c1e6.up.railway.app https://cui-booking-api-production-4389c1e6.up.railway.app; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
 Content-Type: application/json
-Date: Sun, 27 Dec 2026 12:59:40 GMT
+Date: Sun, 27 Dec 2026 13:30:11 GMT
 Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
 Referrer-Policy: strict-origin-when-cross-origin
 Set-Cookie: __Host-authjs.csrf-token=<redacted>; Path=/; HttpOnly; Secure; SameSite=Lax
@@ -19,11 +19,11 @@ X-Matched-Path: /api/health
 X-Vercel-Cache: MISS
 Transfer-Encoding: chunked
 
-{"status":"healthy","uptime":357.9,"timestamp":"2026-12-27T12:59:40.457Z","dependencies":{"api":"up"}}
+{"status":"healthy","uptime":27.5,"timestamp":"2026-12-27T13:30:11.612Z","dependencies":{"api":"up"}}
 
 
 $ curl -s https://cui-booking-api-production-4389c1e6.up.railway.app/health
-{"status":"healthy","uptime":498.2,"timestamp":"2026-12-27T12:59:41.865Z","dependencies":{"mongodb":"up","redis":"up"}}
+{"status":"healthy","uptime":173.7,"timestamp":"2026-12-27T13:30:12.351Z","dependencies":{"mongodb":"up","redis":"up"}}
 
 $ curl -s -o /dev/null -w '%{http_code} %{redirect_url}' <page>   (signed out)
 / -> 200 
@@ -34,5 +34,6 @@ $ curl -s -o /dev/null -w '%{http_code} %{redirect_url}' <page>   (signed out)
 /staff -> 307 https://cui-resource-booking.vercel.app/login?callbackUrl=%2Fstaff
 /no-such-page -> 404 
 
-$ curl -s https://cui-resource-booking.vercel.app/ | grep -o 'Muhammad AbuBakar'
+$ curl -s https://cui-resource-booking.vercel.app/no-such-page | grep -oE 'Muhammad AbuBakar|SP23-BAI-028'
 Muhammad AbuBakar
+SP23-BAI-028
