@@ -2,17 +2,12 @@
 import type { JWT } from 'next-auth/jwt';
 import { NextResponse, type NextRequest } from 'next/server';
 import { ApiError, ApiUnreachableError } from './api';
+import { correlationIdOf } from './correlation';
 import { logger } from './logger';
 import { readToken } from './session';
 import type { Role } from './types';
 
-const VALID_ID = /^[\w.-]{1,64}$/;
-
-// Set by middleware for every request; made here only if a handler is called without it.
-export function correlationIdOf(req: Request): string {
-  const id = req.headers.get('x-correlation-id');
-  return id && VALID_ID.test(id) ? id : crypto.randomUUID();
-}
+export { correlationIdOf };
 
 export function json(body: unknown, status: number, correlationId: string) {
   return NextResponse.json(body, { status, headers: { 'x-correlation-id': correlationId } });
@@ -35,10 +30,22 @@ export function errorResponse(err: unknown, correlationId: string) {
   return json({ message: 'Something went wrong. Please try again.', code: 'INTERNAL_ERROR', correlationId }, 500, correlationId);
 }
 
-// Changing requests must come from this site's own pages.
+// Changing requests must come from this site's own pages: the Origin's host must be the host
+// the request was sent to. (The raw Host header is used too, because nextUrl rewrites
+// 127.0.0.1 to localhost.)
 export function isSameOrigin(req: NextRequest): boolean {
   const origin = req.headers.get('origin');
-  return origin !== null && origin === req.nextUrl.origin;
+  if (!origin) return false;
+  let originHost: string;
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    return false;
+  }
+  const hosts = [req.headers.get('x-forwarded-host'), req.headers.get('host'), req.nextUrl.host]
+    .filter((h): h is string => Boolean(h))
+    .map((h) => h.split(',')[0].trim());
+  return hosts.includes(originHost);
 }
 
 const FORBIDDEN_MESSAGE: Record<Role, string> = {
@@ -82,8 +89,9 @@ export function withRole<P extends object = object>(
         }
       }
     }
-    logger.info(
-      { correlationId, method: req.method, path: req.nextUrl.pathname, status: res.status, durationMs: Date.now() - started },
+    // A child logger, so every line of this request carries the same correlationId.
+    logger.child({ correlationId }).info(
+      { method: req.method, path: req.nextUrl.pathname, status: res.status, durationMs: Date.now() - started },
       'route handler completed',
     );
     return res;

@@ -28,7 +28,10 @@ export function SiteHeader({ account }: { account?: React.ReactNode }) {
           </span>
           <span>{SITE.short}</span>
         </Link>
-        <nav aria-label="Main" className="flex flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <nav
+          aria-label="Main"
+          className="order-last flex w-full flex-wrap items-center gap-x-4 gap-y-1 text-sm sm:order-none sm:w-auto sm:flex-1"
+        >
           {LINKS.map((link) => (
             <Link
               key={link.href}
@@ -39,7 +42,7 @@ export function SiteHeader({ account }: { account?: React.ReactNode }) {
             </Link>
           ))}
         </nav>
-        <div className="text-sm">{account}</div>
+        <div className="ml-auto text-sm">{account}</div>
       </div>
     </header>
   );

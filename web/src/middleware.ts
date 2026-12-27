@@ -1,16 +1,16 @@
 import NextAuth from 'next-auth';
 import { NextResponse } from 'next/server';
 import { authConfig } from './auth.config';
+import { VALID_CORRELATION_ID } from './lib/correlation';
 import { logger } from './lib/logger';
 
 const { auth } = NextAuth(authConfig);
-const VALID_ID = /^[\w.-]{1,64}$/;
 
 // One middleware for both jobs: the correlation id for every request (pages and /api alike)
 // and the route protection for /dashboard (signed in) and /staff (staff role only).
 export default auth((req) => {
   const incoming = req.headers.get('x-correlation-id');
-  const correlationId = incoming && VALID_ID.test(incoming) ? incoming : crypto.randomUUID();
+  const correlationId = incoming && VALID_CORRELATION_ID.test(incoming) ? incoming : crypto.randomUUID();
   const { pathname } = req.nextUrl;
   const needsLogin = pathname.startsWith('/dashboard') || pathname.startsWith('/staff');
 
