@@ -5,5 +5,5 @@ export const SITE = {
   description:
     'Borrow lab equipment at COMSATS University Islamabad: see what is free, request units, and track your loans.',
   authorName: 'Muhammad AbuBakar',
-  regNo: '28',
+  regNo: 'SP23-BAI-028',
 } as const;

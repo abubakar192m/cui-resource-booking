@@ -6,7 +6,7 @@ Staff publish bookable **lab equipment** (with a quantity). Students browse it, 
 
 **Live app (Vercel):** https://cui-resource-booking.vercel.app · **Health:** https://cui-resource-booking.vercel.app/api/health · **API (Railway):** https://cui-booking-api-production-4389c1e6.up.railway.app/health ([deployment steps](docs/DEPLOY.md), [live checks](evidence/live/checks.txt)).
 
-Muhammad AbuBakar · Reg. no. 28 · CSC337 Advanced Web Technologies, final term.
+Muhammad AbuBakar · Reg. no. SP23-BAI-028 · CSC337 Advanced Web Technologies, final term.
 
 | Variant | Catalogue resource (A) | Booking resource (B) | Rule that returns 409 | Live event |
 |---|---|---|---|---|
