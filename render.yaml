@@ -1,0 +1,44 @@
+# Render Blueprint: the Express API and its Redis (Render Key Value).
+# MongoDB lives on Atlas; its URI is typed into the Render dashboard (sync: false).
+# The Next.js app is deployed on Vercel, not here.
+services:
+  - type: web
+    name: cui-booking-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: server
+    # The repo is an npm workspace with one lockfile at the root.
+    buildCommand: cd .. && npm ci --workspace server --omit=dev
+    # The seed only inserts missing users and items in production, so every boot is safe.
+    startCommand: node src/seed.js && node src/server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: MONGODB_URI
+        sync: false
+      - key: CLIENT_URL
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: ALLOWED_EMAIL_DOMAIN
+        value: .edu.pk
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: cui-booking-redis
+          property: connectionString
+
+  - type: keyvalue
+    name: cui-booking-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: allkeys-lru
+    # Only Render services in this account may connect.
+    ipAllowList: []
