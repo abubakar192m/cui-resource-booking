@@ -20,6 +20,7 @@ export function ResourceCard({ resource }: { resource: Resource }) {
       )}
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
         <AvailabilityBadge
+          id={resource.id}
           available={resource.availableQuantity}
           total={resource.totalQuantity}
         />

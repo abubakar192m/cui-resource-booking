@@ -40,6 +40,7 @@ Type every password, URI and secret straight into the dashboards. None of them g
 |---|---|
 | `API_BASE_URL` | the Render URL, e.g. `https://cui-booking-api.onrender.com` (no trailing slash) |
 | `AUTH_SECRET` | the output of `npx auth secret` or `openssl rand -base64 32`, run on your own machine |
+| `NEXT_PUBLIC_SOCKET_URL` | the same Render URL (live updates; optional) |
 
 4. **Deploy.** Then put the Vercel URL into Render's `CLIENT_URL` if you used a placeholder.
 

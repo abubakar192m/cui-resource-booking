@@ -1,4 +1,5 @@
 import { SITE } from '@/lib/site';
+import { LiveStatus } from './live-status';
 
 // Shown on every page, global-error included (that page renders it itself).
 export function SiteFooter() {
@@ -9,7 +10,10 @@ export function SiteFooter() {
           Built by <span className="font-semibold text-ink">{SITE.authorName}</span> · Reg. No.{' '}
           <span className="font-semibold text-ink">{SITE.regNo}</span>
         </p>
-        <p>{SITE.title} · CSC337 Advanced Web Technologies</p>
+        <p>
+          {SITE.title} · CSC337 Advanced Web Technologies
+          <LiveStatus />
+        </p>
       </div>
     </footer>
   );

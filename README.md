@@ -37,6 +37,12 @@ Deployed on Render with MongoDB Atlas and Render Key Value. The API serves both 
 
 A plain guide to the code, question by question: [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md).
 
+### Extras
+
+| Extra | Where | Test |
+|---|---|---|
+| Live updates: stock changes for everyone, own loan changes for the student, socket opened with a 60 s ticket from a Next.js route (never the access token) | `web/src/lib/live.tsx`, `web/src/app/api/socket-ticket/route.ts`, `server/src/realtime/tickets.js` | `live.test.tsx`, `socket-ticket.test.ts`, `e2e/live.spec.ts`, `server/tests/socket.test.js` |
+
 ## Design documents
 
 | Deliverable | File |
@@ -126,6 +132,7 @@ MONGO_PORT=27018 REDIS_PORT=6380 docker compose up -d
 | `AUTH_SECRET` | output of `npx auth secret` | Encrypts the session cookie. Required |
 | `AUTH_TRUST_HOST` | `true` | Needed for `next start` outside Vercel |
 | `AUTH_URL` | `https://<site>` | Optional; the site's own URL when behind a proxy that hides it |
+| `NEXT_PUBLIC_SOCKET_URL` | `http://localhost:4000` | Optional. Turns on live updates (Socket.IO with a 60 s ticket). Read at build time |
 | `LOG_LEVEL` | `info` | Pino level for the web server |
 
 ### Commands

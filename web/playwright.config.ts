@@ -48,6 +48,8 @@ export default defineConfig({
       stdout: 'ignore',
       env: {
         API_BASE_URL: API_URL,
+        // Read at build time: the browser connects to the API's Socket.IO with a ticket.
+        NEXT_PUBLIC_SOCKET_URL: API_URL,
         // A fresh secret for every run: the cookies only live as long as the test servers.
         AUTH_SECRET: randomBytes(32).toString('base64'),
         AUTH_TRUST_HOST: 'true',

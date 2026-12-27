@@ -43,7 +43,7 @@ export default async function ResourcePage({ params }: { params: Params }) {
           {resource.category}
         </span>
         <h1 className="text-2xl font-bold sm:text-3xl">{resource.name}</h1>
-        <AvailabilityBadge available={resource.availableQuantity} total={resource.totalQuantity} />
+        <AvailabilityBadge id={resource.id} available={resource.availableQuantity} total={resource.totalQuantity} />
       </header>
 
       <div className="grid gap-6 md:grid-cols-[2fr_1fr]">

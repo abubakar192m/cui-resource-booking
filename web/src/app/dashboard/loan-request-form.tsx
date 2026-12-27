@@ -132,7 +132,7 @@ export function LoanRequestForm({
           ))}
         </select>
         {selected && (
-          <AvailabilityBadge available={selected.availableQuantity} total={selected.totalQuantity} />
+          <AvailabilityBadge id={selected.id} available={selected.availableQuantity} total={selected.totalQuantity} />
         )}
       </div>
 

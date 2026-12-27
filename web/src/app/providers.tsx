@@ -4,6 +4,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@ta
 import { SessionProvider, signOut } from 'next-auth/react';
 import { useState } from 'react';
 import { HttpError, isRetryable } from '@/lib/http';
+import { LiveUpdatesProvider } from '@/lib/live';
 
 // An expired or revoked API token comes back as 401: sign out and explain on the login page.
 function onAuthError(error: unknown) {
@@ -31,7 +32,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <SessionProvider>
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>
+        <LiveUpdatesProvider url={process.env.NEXT_PUBLIC_SOCKET_URL}>{children}</LiveUpdatesProvider>
+      </QueryClientProvider>
     </SessionProvider>
   );
 }

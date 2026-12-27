@@ -1,4 +1,7 @@
+'use client';
+
 import { availability } from '@/lib/format';
+import { useLiveStock } from '@/lib/live';
 
 const STYLE = {
   available: 'bg-accent-soft text-accent-strong border-accent/30',
@@ -9,8 +12,10 @@ const STYLE = {
 const MARK = { available: '●', low: '◐', none: '○' } as const;
 
 // The count and a word carry the meaning; the colour and symbol only repeat it.
-export function AvailabilityBadge({ available, total }: { available: number; total: number }) {
-  const a = availability(available, total);
+// With an `id`, a live availability:changed event for that item replaces the rendered numbers.
+export function AvailabilityBadge({ id, available, total }: { id?: string; available: number; total: number }) {
+  const live = useLiveStock(id);
+  const a = availability(live?.available ?? available, live?.total ?? total);
   return (
     <span className="inline-flex flex-wrap items-center gap-2 text-sm">
       <span

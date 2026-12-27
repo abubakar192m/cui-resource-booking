@@ -6,15 +6,18 @@ Socket.IO gives full-duplex, low-latency push over WebSocket, with automatic rec
 
 ```mermaid
 flowchart LR
-    C["Client<br/>io(URL, { auth: { token } })"] -->|handshake| M{"verify JWT"}
+    W["Web app: POST /api/socket-ticket<br/>(Next.js asks POST /api/v1/socket-ticket)"] --> C
+    C["Client<br/>io(URL, { auth: { ticket } })<br/>or midterm { token }"] -->|handshake| M{"verify ticket or JWT"}
     M -- invalid / missing --> X[connect_error 'UNAUTHORIZED']
     M -- valid --> J[server joins rooms]
-    J --> U["user:{userId}<br/>(everyone)"]
+    J --> G["guest ticket: no room<br/>(broadcasts only)"]
+    J --> U["user:{userId}<br/>(every signed-in user)"]
     J --> S["staff<br/>(STAFF, ADMIN)"]
 ```
 
 * Clients **cannot** join rooms themselves because no join/leave handler exists. Room membership comes only from the verified token.
-* When the access token is refreshed, the client reconnects with the new token. If the handshake is rejected as `UNAUTHORIZED`, the client refreshes once and reconnects.
+* **Socket tickets.** The web app never gives the API access token to the socket. `POST /api/v1/socket-ticket` returns a JWT that lives 60 s, signed with its own key (so it is not accepted as an access token, and an access token is not accepted as a ticket). With a valid Bearer token the ticket names the user; without one it is a guest ticket that joins no room; a bad token gets 401.
+* Midterm clients may still connect with `auth: { token }` (the access token). A connection with neither is refused.
 * `@socket.io/redis-adapter` relays every emit through Redis pub/sub, so events reach users connected to any API instance.
 * Events are emitted **only after the MongoDB write succeeded**, so a client never sees a change that was refused.
 
@@ -29,7 +32,15 @@ flowchart LR
 
 ## Client handling
 
-The midterm Vite client that consumed these events was retired. The Next.js app in `web/` will subscribe in the final term (extra 1: live updates); this section will describe it then.
+The Next.js app (`web/src/lib/live.tsx`, `LiveUpdatesProvider` inside `providers.tsx`):
+
+1. Connects only when `NEXT_PUBLIC_SOCKET_URL` is set (the Render URL in production).
+2. Its `auth` callback asks the same-origin Route Handler `POST /api/socket-ticket` for a ticket on every (re)connect. The handler reads the session server side and asks the API for a user or guest ticket.
+3. `availability:changed` updates a small client store; every `AvailabilityBadge` given an `id` (resource cards, detail page, loan form) shows the live numbers instead of the rendered ones.
+4. `loan:updated` / `loan:created` invalidate the TanStack Query `['bookings','mine']`, so the student's list refetches; on `/staff` they also `router.refresh()` the server-rendered list.
+5. The footer says "Live updates on" while connected. If the socket cannot connect (no URL, API asleep, ticket refused) it retries a few times and then stays quiet: pages keep the data they were rendered with and everything else works as before.
+
+Tests: `web/src/lib/__tests__/live.test.tsx` (events update the right badge and refetch the list; no URL, no socket), `web/src/app/api/__tests__/socket-ticket.test.ts`, and `web/e2e/live.spec.ts` (a signed-out visitor's detail page drops from 20 to 18 when a student borrows two, and the student's row turns "Confirmed" when staff confirm, both without reloading).
 
 ## Guarantees verified by tests (`server/tests/socket.test.js`)
 
@@ -37,3 +48,4 @@ The midterm Vite client that consumed these events was retired. The Next.js app 
 * **#23** Any loan creation reaches **both** students as `availability:changed`. `loan:created` does **not** reach the other student.
 * **#24** A connection without a token (or with an invalid one) is rejected with `UNAUTHORIZED`.
 * A socket that emits `join` / `subscribe` for another user's room or `staff` still receives nothing from those rooms.
+* A signed-in ticket receives its own `loan:updated` and `availability:changed`; a guest ticket receives `availability:changed` but no loan events; a bad Bearer token gets 401; a ticket is refused as an access token and an access token is refused as a ticket.
