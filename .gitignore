@@ -13,3 +13,6 @@ coverage/
 
 # Log of the API started for the Newman run in CI
 newman-api.log
+
+# Local build log, kept off GitHub
+progress.md

@@ -35,7 +35,7 @@ Big picture first:
 **Examiner questions:**
 
 1. *"How do you prove `/resources/[id]` is ISR and not SSR?"* The `next build` table in `DECISIONS.md` shows `● /resources/[id]` with Revalidate `1m`. The code is `export const revalidate = 60` plus `generateStaticParams` in `resources/[id]/page.tsx`.
-2. *"What happens for an id that doesn't exist?"* `getResource` returns `null` only on an API 404 (`lib/resources.ts`). The page then calls `notFound()`, which renders `resources/[id]/not-found.tsx` with status 404. `curl -w "%{http_code}"` prints 404, as recorded in progress.md.
+2. *"What happens for an id that doesn't exist?"* `getResource` returns `null` only on an API 404 (`lib/resources.ts`). The page then calls `notFound()`, which renders `resources/[id]/not-found.tsx` with status 404. `curl -w "%{http_code}"` prints 404.
 3. *"Why isn't the whole dashboard a Client Component?"* Only the parts that need state or effects are client code (`my-loans.tsx`, `loan-request-form.tsx`). `dashboard/page.tsx` stays a Server Component: it checks the session with `auth()` and fetches the equipment options on the server.
 
 ---
@@ -103,7 +103,7 @@ Every server-side call to the API goes through `apiFetch` in `lib/api.ts`, which
 
 **Examiner questions:**
 
-1. *"What stops a student calling `/api/staff/bookings` with curl?"* `withRole('staff', ...)` in `lib/route-helpers.ts` answers 403, and 401 without a session. The test is `route-handlers.test.ts`; curl results are in progress.md (Phase 5).
+1. *"What stops a student calling `/api/staff/bookings` with curl?"* `withRole('staff', ...)` in `lib/route-helpers.ts` answers 403, and 401 without a session. The test is `route-handlers.test.ts`.
 2. *"Is the API token visible in the browser?"* No. `GET /api/auth/session` returns only `{ user: { id, name, role }, expires }`. See the session callback in `auth.config.ts`.
 3. *"What happens when the API token expires?"* The `jwt` callback returns `null`, so the user is signed out. A 401 from any Route Handler makes `providers.tsx` call `signOut` to `/login?reason=expired`, and the login page explains why.
 
