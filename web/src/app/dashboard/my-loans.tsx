@@ -128,16 +128,16 @@ function LoanRow({ loan }: { loan: ListedLoan }) {
             {formatDate(loan.endDate)}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {loan.overdue && (
-            <span className="rounded-full border border-danger/40 bg-danger-soft px-2 py-0.5 text-sm font-medium text-danger">
-              Overdue: please return
-            </span>
-          )}
+        {/* An overdue loan replaces "ready to collect" with what the student must do now. */}
+        {loan.overdue && loan.status === 'confirmed' ? (
+          <span className="rounded-full border border-danger/40 bg-danger-soft px-2 py-0.5 text-sm font-medium text-danger">
+            Overdue: please return
+          </span>
+        ) : (
           <span className="rounded-full border border-line px-2 py-0.5 text-sm">
             {loan.saving ? 'Saving…' : STATUS_TEXT[loan.status]}
           </span>
-        </div>
+        )}
       </div>
       {loan.purpose && <p className="text-sm text-muted">{loan.purpose}</p>}
       {canCancel && (
