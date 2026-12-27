@@ -48,6 +48,7 @@ A plain guide to the code, question by question: [docs/WALKTHROUGH.md](docs/WALK
 | Student cancel button with an optimistic update: the row shows "Cancelled" at once and rolls back with the API's message if refused | `web/src/app/dashboard/my-loans.tsx` | `cancel-loan.test.tsx`, `e2e/loan.spec.ts` |
 | Metrics: `GET /metrics` (prom-client: requests by route pattern and status, latency histogram, loans created vs "Not enough units left", process metrics). `docker compose --profile monitoring up -d` starts Prometheus (:9090) and Grafana (:3001) with the saved **CUI Booking API** dashboard | `server/src/metrics.js`, `monitoring/`, `docker-compose.yml` | `server/tests/metrics.test.js`; [evidence/metrics/](evidence/metrics/) |
 | Circuit breaker (opossum) around every web-to-API call: opens when half of 5+ calls in 30 s fail (5xx or no answer), fails fast for 15 s, then tries one call. A 4xx never counts as a failure | `web/src/lib/api.ts` | `web/src/lib/__tests__/api-breaker.test.ts` |
+| Quality evidence: Lighthouse (`/` 93/100/100/100, `/resources` 89/100/100/100, mobile), autocannon (list 1,191 vs 210 req/s with and without Redis), ZAP baseline (0 FAIL; security headers added) | `web/next.config.ts` (headers) | [evidence/quality/](evidence/quality/README.md) |
 | GitHub Actions: API lint and tests, web lint, type check, tests and build, then Playwright, with MongoDB and Redis as service containers | [.github/workflows/ci.yml](.github/workflows/ci.yml) | every push; [evidence/ci-run.txt](evidence/ci-run.txt) |
 
 ## Design documents
@@ -226,4 +227,5 @@ docs/          Design deliverables (Draw.io sources in docs/diagrams, Mermaid in
 * `helmet`, CORS restricted to `CLIENT_URL`, 100 kb JSON limit, rate-limited login and register, Joi validation with unknown fields stripped on every input.
 * Passwords, tokens, cookies and authorization headers are redacted from logs.
 * `.env` files are git-ignored. Production refuses to start without real JWT secrets.
+* Web responses carry a Content-Security-Policy, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy` and `Permissions-Policy` (`web/next.config.ts`).
 * Web: the API token stays inside the encrypted Auth.js cookie; the browser session holds only id, name and role. Route Handlers refuse cross-origin changes (403), answer 401 without a session and 403 for the wrong role, and pass API errors through with their status.
