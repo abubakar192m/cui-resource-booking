@@ -13,9 +13,20 @@ import * as equipment from '../equipment/equipment.controller.js';
 import * as loans from '../loans/loans.controller.js';
 import { GUEST, signSocketTicket, TICKET_TTL_SECONDS } from '../../realtime/tickets.js';
 import { ApiError } from '../../utils/ApiError.js';
-import { createBookingSchema, listLoansQuery, statusBody, statusQuery } from '../loans/loans.schema.js';
+import { createBookingSchema, listLoansQuery, quantity, statusBody, statusQuery } from '../loans/loans.schema.js';
+import * as insights from '../insights/insights.service.js';
+import * as waitlist from '../waitlist/waitlist.service.js';
 
 export const MAX_LIMIT = 50;
+
+const resourceId = Joi.string().hex().length(24).required().messages({
+  'any.required': 'Choose an item',
+  'string.empty': 'Choose an item',
+  'string.hex': 'Resource id is invalid',
+  'string.length': 'Resource id is invalid',
+});
+const waitlistBody = Joi.object({ resourceId, quantity: quantity.optional().default(1) });
+const resourceParams = Joi.object({ resourceId });
 
 const resourcesQuery = Joi.object({
   page,
@@ -95,4 +106,53 @@ v1Router.patch(
   authenticate,
   validate({ params: idParams }),
   asyncHandler(loans.transition('CANCELLED')),
+);
+
+// Waitlist: a student queues for an item that has too few free units and is told live
+// (waitlist:available) when units come back, in first-come order.
+v1Router.get(
+  '/waitlist/mine',
+  ...studentOnly,
+  asyncHandler(async (req, res) => {
+    res.json({ success: true, data: await waitlist.listMyWaitlist(req.user.id) });
+  }),
+);
+v1Router.post(
+  '/waitlist',
+  ...studentOnly,
+  validate({ body: waitlistBody }),
+  asyncHandler(async (req, res) => {
+    const { entry, created } = await waitlist.joinWaitlist(
+      req.body.resourceId,
+      req.body.quantity,
+      req.user,
+    );
+    res.status(created ? 201 : 200).json({ success: true, data: entry });
+  }),
+);
+v1Router.delete(
+  '/waitlist/:resourceId',
+  ...studentOnly,
+  validate({ params: resourceParams }),
+  asyncHandler(async (req, res) => {
+    await waitlist.leaveWaitlist(req.params.resourceId, req.user.id);
+    res.status(204).end();
+  }),
+);
+
+// Staff insights (aggregation pipelines) and a live reminder for an overdue loan.
+v1Router.get(
+  '/insights',
+  ...staffOnly,
+  asyncHandler(async (_req, res) => {
+    res.json({ success: true, data: await insights.getInsights() });
+  }),
+);
+v1Router.post(
+  '/bookings/:id/remind',
+  ...staffOnly,
+  validate({ params: idParams }),
+  asyncHandler(async (req, res) => {
+    res.json({ success: true, data: await insights.remindOverdue(req.params.id, req.user) });
+  }),
 );

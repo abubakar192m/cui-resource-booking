@@ -69,6 +69,28 @@ export const realtime = {
     io?.to(rooms.staff).to(rooms.user(ownerId)).emit('loan:created', loanDto);
   },
 
+  // Only to the waiting student: units they asked for are free again.
+  waitlistAvailable(userId, { equipmentId, equipmentName, quantity, availableQuantity }) {
+    io?.to(rooms.user(userId)).emit('waitlist:available', {
+      equipmentId,
+      equipmentName,
+      quantity,
+      availableQuantity,
+      at: now(),
+    });
+  },
+
+  // Staff asked the student to bring an overdue loan back.
+  loanReminder(userId, { loanId, equipmentName, endDate, daysOverdue }) {
+    io?.to(rooms.user(userId)).emit('loan:reminder', {
+      loanId,
+      equipmentName,
+      endDate,
+      daysOverdue,
+      at: now(),
+    });
+  },
+
   equipmentChanged(equipmentId, action) {
     io?.emit('equipment:changed', { equipmentId, action, at: now() });
   },

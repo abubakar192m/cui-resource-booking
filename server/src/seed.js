@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import bcrypt from 'bcryptjs';
-import { ActivityLog, Equipment, Loan, RefreshToken, User } from './models/index.js';
+import { ActivityLog, Equipment, Loan, RefreshToken, User, WaitlistEntry } from './models/index.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const daysFromNow = (n) => {
@@ -139,6 +139,8 @@ const LOANS = [
   ['student3@cui.edu.pk', '3D Printer', 1, 'CONFIRMED', 0, 4, 'Enclosure prototyping'],
   ['student3@cui.edu.pk', 'Logic Analyzer', 1, 'PENDING', 1, 3, 'I2C debugging'],
   ['student3@cui.edu.pk', 'Function Generator', 2, 'COMPLETED', -15, 5, 'Filter design lab'],
+  // Confirmed and past its end date, so the staff insights page has an overdue loan to show.
+  ['student3@cui.edu.pk', 'Hot Air Rework Station', 1, 'CONFIRMED', -10, 6, 'SMD rework practice'],
 ];
 
 const ACTIVE = new Set(['PENDING', 'CONFIRMED']);
@@ -215,6 +217,7 @@ export async function seed({ mode = 'reset' } = {}) {
   await Promise.all([
     ActivityLog.deleteMany({}),
     Loan.deleteMany({}),
+    WaitlistEntry.deleteMany({}),
     RefreshToken.deleteMany({}),
     Equipment.deleteMany({}),
     User.deleteMany({}),

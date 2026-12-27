@@ -4,6 +4,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { containsText, escapeRegex, isObjectId } from '../../utils/ids.js';
 import { toEquipmentDto } from '../../utils/serializers.js';
 import { logActivity } from '../activity/activity.service.js';
+import { notifyWaiters } from '../waitlist/waitlist.service.js';
 import * as cache from './equipment.cache.js';
 
 // Everything except availableQuantity, which changes with every loan and lives in the stock hash.
@@ -166,6 +167,10 @@ async function afterEquipmentChange(equipment, action) {
     availableQuantity: equipment.isActive ? equipment.availableQuantity : 0,
     totalQuantity: equipment.totalQuantity,
   });
+  // Staff may have added units that someone is waiting for.
+  if (equipment.isActive && equipment.availableQuantity > 0) {
+    await notifyWaiters(id, equipment.availableQuantity, equipment.name);
+  }
 }
 
 export async function createEquipment(data, actor) {
