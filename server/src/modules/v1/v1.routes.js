@@ -1,7 +1,7 @@
 // The final-exam contract (/api/v1). Every route reuses the midterm controllers and services;
 // the midterm routes under /api stay as they were.
 import { Router } from 'express';
-import { authenticate } from '../../middleware/authenticate.js';
+import { authenticate, verifyAccessToken } from '../../middleware/authenticate.js';
 import { authorize } from '../../middleware/authorize.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
@@ -11,6 +11,8 @@ import { loginSchema } from '../auth/auth.schema.js';
 import * as authService from '../auth/auth.service.js';
 import * as equipment from '../equipment/equipment.controller.js';
 import * as loans from '../loans/loans.controller.js';
+import { GUEST, signSocketTicket, TICKET_TTL_SECONDS } from '../../realtime/tickets.js';
+import { ApiError } from '../../utils/ApiError.js';
 import { createBookingSchema, listLoansQuery, statusBody, statusQuery } from '../loans/loans.schema.js';
 
 export const MAX_LIMIT = 50;
@@ -41,6 +43,23 @@ v1Router.post(
     res.json({ success: true, accessToken, user });
   }),
 );
+
+// A short-lived ticket for the Socket.IO handshake, so the access token never goes to the socket.
+// With a valid Bearer token the ticket carries the user (own-loan events); without one it is a
+// guest ticket (availability broadcasts only); a bad token is refused rather than downgraded.
+v1Router.post('/socket-ticket', (req, res, next) => {
+  const header = req.headers.authorization || '';
+  let user = GUEST;
+  if (header) {
+    try {
+      if (!header.startsWith('Bearer ')) throw new Error('not bearer');
+      user = verifyAccessToken(header.slice(7));
+    } catch {
+      return next(ApiError.unauthorized('Invalid or expired access token', 'INVALID_TOKEN'));
+    }
+  }
+  res.json({ success: true, ticket: signSocketTicket(user), expiresIn: TICKET_TTL_SECONDS });
+});
 
 v1Router.get('/resources', validate({ query: resourcesQuery }), asyncHandler(equipment.listResources));
 v1Router.get('/resources/:id', validate({ params: idParams }), asyncHandler(equipment.getOne));

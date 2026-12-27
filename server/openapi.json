@@ -1555,6 +1555,53 @@
           }
         }
       }
+    },
+    "/api/v1/socket-ticket": {
+      "post": {
+        "tags": [
+          "Exam contract (v1)"
+        ],
+        "summary": "Short-lived ticket for the Socket.IO handshake",
+        "description": "With a valid Bearer token the ticket carries the user and joins the user room (own loan events). Without a token it is a guest ticket (availability broadcasts only). A bad token gets 401. The ticket lasts 60 s and is passed as `io(url, { auth: { ticket } })`; it is signed with its own key, so it is not accepted as an access token.",
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ticket",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "ticket": {
+                      "type": "string"
+                    },
+                    "expiresIn": {
+                      "type": "integer",
+                      "example": 60
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
     }
   },
   "components": {

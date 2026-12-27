@@ -30,9 +30,10 @@ describe('realtime (Socket.IO)', () => {
   let http;
   const sockets = [];
 
+  // A string is an access token; an object is passed as the handshake auth (e.g. { ticket }).
   const open = (token) => {
     const socket = connect(url, {
-      auth: token ? { token } : {},
+      auth: typeof token === 'object' && token !== null ? token : token ? { token } : {},
       transports: ['websocket'],
       forceNew: true,
       reconnection: false,
@@ -163,5 +164,56 @@ describe('realtime (Socket.IO)', () => {
     await http.patch(`/api/loans/${loan.body.data.id}/cancel`).set(bearer(owner));
     expect(await created).toHaveLength(0);
     expect(await updated).toHaveLength(0);
+  });
+
+  describe('socket tickets (POST /api/v1/socket-ticket)', () => {
+    const ticketFor = async (token) => {
+      const req = http.post('/api/v1/socket-ticket');
+      if (token) req.set(bearer(token));
+      const res = await req.expect(200);
+      expect(res.body.expiresIn).toBe(60);
+      return res.body.ticket;
+    };
+
+    it('a signed-in ticket joins the user room: the owner gets loan:updated, and stock changes too', async () => {
+      const token = await loginAs('student', server.httpServer);
+      const socket = await openConnected({ ticket: await ticketFor(token) });
+      const eq = await db.equipment({ name: 'Raspberry Pi 4' });
+      const stock = waitFor(socket, 'availability:changed');
+      const loan = await http
+        .post('/api/v1/bookings')
+        .set(bearer(token))
+        .send({ resourceId: eq.id, quantity: 1 })
+        .expect(201);
+      expect(await stock).toMatchObject({ equipmentId: eq.id, availableQuantity: eq.availableQuantity - 1 });
+      const updated = waitFor(socket, 'loan:updated');
+      await http.patch(`/api/v1/bookings/${loan.body.data.id}/cancel`).set(bearer(token)).expect(200);
+      expect(await updated).toMatchObject({ loanId: loan.body.data.id, status: 'cancelled' });
+    });
+
+    it('a guest ticket receives availability:changed but no loan events', async () => {
+      const guest = await openConnected({ ticket: await ticketFor(null) });
+      const token = await loginAs('student2', server.httpServer);
+      const eq = await db.equipment({ name: 'Arduino Uno Kit' });
+      const stock = waitFor(guest, 'availability:changed');
+      const loanEvents = collect(guest, 'loan:created', 800);
+      await http.post('/api/v1/bookings').set(bearer(token)).send({ resourceId: eq.id }).expect(201);
+      expect(await stock).toMatchObject({ equipmentId: eq.id });
+      expect(await loanEvents).toHaveLength(0);
+    });
+
+    it('a bad Bearer token gets 401, not a guest ticket', async () => {
+      const res = await http.post('/api/v1/socket-ticket').set(bearer('not-a-real-jwt')).expect(401);
+      expect(res.body.code).toBe('INVALID_TOKEN');
+    });
+
+    it('a ticket is not an access token, and an access token is not a ticket', async () => {
+      const token = await loginAs('student', server.httpServer);
+      const ticket = await ticketFor(token);
+      await http.get('/api/v1/bookings/mine').set(bearer(ticket)).expect(401);
+      const socket = open({ ticket: token });
+      const err = await waitFor(socket, 'connect_error');
+      expect(err.message).toBe('UNAUTHORIZED');
+    });
   });
 });
