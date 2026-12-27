@@ -11,6 +11,7 @@ import { isRedisReady, redis } from './config/redis.js';
 import { correlationId } from './middleware/correlationId.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { requestLogger } from './middleware/requestLogger.js';
+import { graphqlMiddleware } from './graphql/index.js';
 import { metricsHandler, metricsMiddleware } from './metrics.js';
 import { activityRouter } from './modules/activity/activity.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
@@ -95,6 +96,7 @@ export function createApp() {
     }),
   );
 
+  app.use('/graphql', graphqlMiddleware());
   app.use('/api/v1', v1Router);
   app.use('/api/auth', authRouter);
   app.use('/api/equipment', equipmentRouter);

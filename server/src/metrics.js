@@ -39,7 +39,8 @@ const tailMatches = (parts, segments) =>
   parts.every((part, i) => part.startsWith(':') || part === segments[segments.length - parts.length + i]);
 
 export function routeOf(req) {
-  if (!req.route) return 'unmatched';
+  // Mounted handlers such as /graphql have no req.route; their mount path is the label.
+  if (!req.route) return req.baseUrl || 'unmatched';
   const segments = req.originalUrl.split('?')[0].replace(/\/+$/, '').split('/');
   const patterns = [req.route.path].flat().map(String);
   const pattern = patterns.find((p) => tailMatches(partsOf(p), segments)) ?? patterns[0];

@@ -49,6 +49,7 @@ A plain guide to the code, question by question: [docs/WALKTHROUGH.md](docs/WALK
 | Metrics: `GET /metrics` (prom-client: requests by route pattern and status, latency histogram, loans created vs "Not enough units left", process metrics). `docker compose --profile monitoring up -d` starts Prometheus (:9090) and Grafana (:3001) with the saved **CUI Booking API** dashboard | `server/src/metrics.js`, `monitoring/`, `docker-compose.yml` | `server/tests/metrics.test.js`; [evidence/metrics/](evidence/metrics/) |
 | Circuit breaker (opossum) around every web-to-API call: opens when half of 5+ calls in 30 s fail (5xx or no answer), fails fast for 15 s, then tries one call. A 4xx never counts as a failure | `web/src/lib/api.ts` | `web/src/lib/__tests__/api-breaker.test.ts` |
 | Quality evidence: Lighthouse (`/` 93/100/100/100, `/resources` 89/100/100/100, mobile), autocannon (list 1,191 vs 210 req/s with and without Redis), ZAP baseline (0 FAIL; security headers added) | `web/next.config.ts` (headers) | [evidence/quality/](evidence/quality/README.md) |
+| Read-only GraphQL (Apollo Server 6) at `POST /graphql`: `equipmentList(q, category, page, limit)`, `equipment(id)`, `categories`; same service and Redis cache as the REST list; no mutations | `server/src/graphql/index.js` | `server/tests/graphql.test.js` |
 | GitHub Actions: API lint and tests, web lint, type check, tests and build, then Playwright, with MongoDB and Redis as service containers | [.github/workflows/ci.yml](.github/workflows/ci.yml) | every push; [evidence/ci-run.txt](evidence/ci-run.txt) |
 
 ## Design documents
@@ -186,6 +187,13 @@ curl -s -X POST localhost:4000/api/v1/bookings -H "Authorization: Bearer $TOKEN"
 curl -si localhost:4000/health -H 'x-correlation-id: exam-28'        # 200, header echoed
 ```
 
+**GraphQL (read-only):**
+
+```bash
+curl -s localhost:4000/graphql -H 'Content-Type: application/json' \
+  -d '{"query":"{ equipmentList(q: \"camera\", limit: 5) { items { name availableQuantity } pageInfo { total } } }"}'
+```
+
 **Midterm routes:**
 
 1. **409 rule.** Log in as `student1`, pick an item from `GET /api/equipment`, and `POST /api/equipment/{id}/loans` with a `quantity` larger than `availableQuantity`. The answer is `409 { "message": "Not enough units left", "code": "NOT_ENOUGH_UNITS" }`.
@@ -203,9 +211,10 @@ curl -si localhost:4000/health -H 'x-correlation-id: exam-28'        # 200, head
 ## Tests
 
 ```text
-server  9 suites · 93 tests   auth, equipment, cache, loans, concurrency, socket, redis-down, v1 (exam contract), schema
-web     5 suites · 22 tests   resource card, loan form (optimistic + rollback), helpers, Route Handlers (Supertest), health
-e2e     3 specs  · 6 tests    sign-in and role redirects, request a loan, 409 rolls the optimistic row back
+server  11 suites · 107 tests  auth, equipment, cache, loans, concurrency, socket (+ tickets), redis-down, v1 (exam contract), schema, metrics, graphql
+web     11 suites · 41 tests   resource card, loan form (optimistic + rollback), cancel (optimistic), live updates, equipment manager, helpers,
+                               API circuit breaker, Route Handlers incl. socket ticket and staff equipment (Supertest), health
+e2e     5 specs   · 8 tests    sign-in and role redirects, request a loan, 409 rollback, live updates (3 browsers), staff equipment
 ```
 
 The concurrency tests fire parallel requests (`Promise.all`) at real MongoDB. With 5 units left, two requests for 3 each give exactly one 201 and one 409. Ten requests for 1 give exactly five successes. Eight students racing for the last unit give exactly one 201 and seven 409s, and stock never goes negative.

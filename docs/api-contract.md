@@ -30,6 +30,9 @@ Two sets of routes share the same controllers and services: the **final-exam con
 * **Status changes move forward only:** `pending → confirmed`, `pending → cancelled`, `confirmed → completed`, `confirmed → cancelled`. A **backward** change (`completed → pending`) or a **skipped** one (`pending → completed`) returns **409 `INVALID_TRANSITION`**, and so does any change to a completed or cancelled booking. Completing or cancelling gives the units back exactly once, even under parallel requests.
 * **"Staff only"** also admits admin, since an admin holds every staff permission.
 * `/bookings/mine` is declared before the `/bookings/:id/...` routes.
+* **GraphQL (read-only).** `POST /graphql` (Apollo Server) serves `equipmentList`, `equipment(id)` and `categories` from the same service and cache as `GET /api/v1/resources`. There are no mutations. GET requests need Apollo's preflight header (CSRF protection). An unknown id gives `null`; a bad `page` or `limit` gives a `BAD_USER_INPUT` error.
+* **Socket ticket.** `POST /api/v1/socket-ticket` returns a 60-second ticket for the Socket.IO handshake (see realtime-events.md).
+* **Metrics.** `GET /metrics` serves Prometheus text. It needs `Authorization: Bearer <METRICS_TOKEN>` when that variable is set (it is on Render).
 * Login is rate-limited per **username + IP** (behind Vercel every login shares a few IPs). `TRUST_PROXY` sets Express `trust proxy` so the IP is the client's, not the proxy's.
 * Bookings use the same atomic stock update as the midterm routes: of two students racing for the last unit, exactly one gets 201 and the other 409.
 
